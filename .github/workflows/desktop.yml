@@ -1,0 +1,39 @@
+name: Desktop
+
+# The Windows program (desktop/, Go + Wails). Runs only when it or what it shares changes.
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "testdata/**", "site/assets/fonts/**", "site/assets/logo.svg", ".github/workflows/desktop.yml"]
+    tags: ["desktop-v*"]
+  pull_request:
+    paths: ["desktop/**", "testdata/**", "site/assets/fonts/**", "site/assets/logo.svg", ".github/workflows/desktop.yml"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Test (shared vectors in testdata/)
+        # Only internal/ has tests; the main package needs frontend/dist, built by wails below.
+        run: go test ./internal/...
+        env:
+          GOTELEMETRY: "off"
+      - name: Build melobox.exe
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+          wails build -clean -trimpath
+      - uses: actions/upload-artifact@v5
+        with:
+          name: melobox-windows
+          path: desktop/build/bin/melobox.exe

@@ -1,0 +1,48 @@
+name: Bug / Ошибка
+description: Something doesn't work as it should / Что-то работает не так
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / Что случилось
+      description: And what you expected instead / И что ожидали увидеть
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps / Шаги
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Melobox version / Версия Melobox
+      description: Settings → App / Настройки → Приложение
+      placeholder: 0.1.0 full
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version / Телефон и версия Android
+      placeholder: Redmi Note 11, Android 13 (HyperOS)
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where is the music / Где музыка
+      multiple: true
+      options:
+        - On the phone / На телефоне
+        - In the cloud (R2) / В облаке (R2)
+        - Downloaded / Скачанная
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, file format, anything else / Скриншоты, формат файла, что-то ещё

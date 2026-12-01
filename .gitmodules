@@ -1,0 +1,3 @@
+[submodule "core/transcode/src/main/cpp/opus"]
+	path = core/transcode/src/main/cpp/opus
+	url = https://github.com/xiph/opus

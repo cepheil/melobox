@@ -1,0 +1,29 @@
+{
+  "about": "Connection QR (R2Invite). The phone (core/cloud R2InviteTest) and the desktop app (desktop/internal/invite) must both encode these configs to exactly these strings and decode them back.",
+  "vectors": [
+    {
+      "endpoint": "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+      "bucket": "melobox-music",
+      "accessKey": "fedcba9876543210fedcba9876543210",
+      "secretKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "name": null,
+      "encoded": "melobox:r2?v=1&e=https%3A%2F%2F0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com&b=melobox-music&k=fedcba9876543210fedcba9876543210&s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "endpoint": "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+      "bucket": "melobox-music",
+      "accessKey": "fedcba9876543210fedcba9876543210",
+      "secretKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "name": "Музыка Сергея",
+      "encoded": "melobox:r2?v=1&e=https%3A%2F%2F0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com&b=melobox-music&k=fedcba9876543210fedcba9876543210&s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=%D0%9C%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%20%D0%A1%D0%B5%D1%80%D0%B3%D0%B5%D1%8F"
+    },
+    {
+      "endpoint": "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com",
+      "bucket": "family-flac",
+      "accessKey": "fedcba9876543210fedcba9876543210",
+      "secretKey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "name": "Road trip & co",
+      "encoded": "melobox:r2?v=1&e=https%3A%2F%2F0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com&b=family-flac&k=fedcba9876543210fedcba9876543210&s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&n=Road%20trip%20%26%20co"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+package app.melobox.data.db
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real databases of every released version, with user data, must come through every migration intact. */
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), MeloboxDatabase::class.java)
+
+    // An absolute path: with a bare name the helper's driver and the framework disagree on
+    // where the file is ("configured to open a database named ... but ... was requested").
+    private val name = ApplicationProvider.getApplicationContext<android.content.Context>()
+        .getDatabasePath("migration-test.db").absolutePath
+
+    @Test
+    fun v1ToV2KeepsTracksFavoritesAndPlaylists() = runTest {
+        helper.createDatabase(name, 1).apply {
+            execSQL(
+                "INSERT INTO track (id, source, media_store_id, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (7, 'MEDIASTORE', 100, 'Кукушка', 400000, 0, 0, 1, 'кукушка')",
+            )
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at) VALUES (7, 1, 123)")
+            execSQL("INSERT INTO playlist (id, name, created_at, updated_at) VALUES (1, 'Road', 0, 0)")
+            execSQL("INSERT INTO playlist_entry (playlist_id, track_id, position) VALUES (1, 7, 0)")
+            close()
+        }
+
+        // Validates the migrated schema against the exported 2.json.
+        helper.runMigrationsAndValidate(name, 2, true, Migrations.MIGRATION_1_2).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals("Кукушка", db.trackDao().get(7)!!.title)
+            assertTrue(db.userDataDao().get(7)!!.favorite)
+            assertEquals(listOf(7L), db.playlistDao().getTrackIds(1))
+            db.cloudObjectDao().upsert(listOf(CloudObjectEntity("Кино/01.mp3", "e1", 10, 0, 7)))
+            assertEquals(1, db.cloudObjectDao().getAll().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun v2ToV3AddsTheDownloadQueueAndKeepsUserData() = runTest {
+        helper.createDatabase(name, 2).apply {
+            execSQL(
+                "INSERT INTO track (id, source, cloud_key, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (9, 'CLOUD', 'Кино/01.flac', 'Группа крови', 280000, 0, 0, 1, 'группа крови')",
+            )
+            execSQL("INSERT INTO cloud_object (`key`, etag, size, last_modified, track_id) VALUES ('Кино/01.flac', 'e', 10, 0, 9)")
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at) VALUES (9, 1, 5)")
+            execSQL("INSERT INTO playlist (id, name, created_at, updated_at) VALUES (1, 'Road', 0, 0)")
+            execSQL("INSERT INTO playlist_entry (playlist_id, track_id, position) VALUES (1, 9, 0)")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(name, 3, true, Migrations.MIGRATION_2_3).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            db.downloadDao().insert(listOf(DownloadTaskEntity(9, DownloadState.QUEUED, addedAt = 1)))
+            assertEquals(9L, db.downloadDao().nextQueued()!!.trackId)
+
+            // Download done: same row, likes and playlist entry untouched.
+            db.trackDao().markDownloaded(9, "file:///music/9.flac")
+            db.downloadDao().delete(listOf(9))
+            val t = db.trackDao().get(9)!!
+            assertEquals(app.melobox.model.TrackSource.DOWNLOADED, t.source)
+            assertEquals("file:///music/9.flac", t.localUri)
+            assertTrue(db.userDataDao().get(9)!!.favorite)
+            assertEquals(listOf(9L), db.playlistDao().getTrackIds(1))
+
+            // Removed from the phone while the object is still in the bucket: streams again.
+            db.trackDao().markNotDownloaded(listOf(9))
+            assertEquals(app.melobox.model.TrackSource.CLOUD, db.trackDao().get(9)!!.source)
+            assertTrue(db.trackDao().get(9)!!.available)
+
+            // Gone from the bucket too: removing the download makes it unavailable, not deleted.
+            db.trackDao().markDownloaded(9, "file:///music/9.flac")
+            db.cloudObjectDao().delete(listOf("Кино/01.flac"))
+            db.trackDao().markNotDownloaded(listOf(9))
+            assertEquals(false, db.trackDao().get(9)!!.available)
+            assertTrue(db.userDataDao().get(9)!!.favorite)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun v3ToV4KeepsTheQueueAndAddsHistory() = runTest {
+        helper.createDatabase(name, 3).apply {
+            execSQL(
+                "INSERT INTO track (id, source, cloud_key, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (9, 'CLOUD', 'a.flac', 'A', 1000, 0, 0, 1, 'a'), (10, 'CLOUD', 'b.flac', 'B', 1000, 0, 0, 1, 'b')",
+            )
+            execSQL("INSERT INTO download_task (track_id, state, bytes_done, bytes_total, added_at) VALUES (9, 'QUEUED', 0, 10, 1), (10, 'FAILED', 0, 10, 2)")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(name, 4, true, Migrations.MIGRATION_3_4).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.downloadDao()
+            // Rows queued before the upgrade keep the original file (quality 0).
+            assertEquals(0, dao.get(9)!!.quality)
+            dao.markDone(9, at = 5, bytes = 3, format = "Opus 160")
+            assertEquals(listOf(10L), dao.observeIds().first())
+            assertEquals(listOf(9L), dao.observeHistory().first().map { it.task.trackId })
+            assertEquals(0, dao.pendingCount())
+            // Cancel spares history; queuing again replaces the history row.
+            dao.cancel(listOf(9, 10))
+            assertEquals(listOf(9L), dao.observeHistory().first().map { it.task.trackId })
+            dao.deleteDone(listOf(9))
+            dao.insert(listOf(DownloadTaskEntity(9, DownloadState.QUEUED, addedAt = 7, quality = 160)))
+            assertEquals(160, dao.nextQueued()!!.quality)
+        } finally {
+            db.close()
+        }
+    }
+}

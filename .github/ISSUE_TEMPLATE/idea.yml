@@ -1,0 +1,15 @@
+name: Idea / Идея
+description: Suggest a feature or an improvement / Предложить возможность или улучшение
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do / Что хотелось бы делать
+      description: The situation, not the solution / Ситуация, а не готовое решение
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could work / Как это могло бы работать

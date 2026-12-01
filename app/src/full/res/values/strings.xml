@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Both builds can be installed side by side, so the full one needs a distinct name. -->
+    <string name="app_name" translatable="false">Melobox Full</string>
+</resources>

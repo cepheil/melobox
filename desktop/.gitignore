@@ -1,0 +1,6 @@
+# build/ is ignored repo-wide (Gradle); here it holds the icon and the Windows manifest.
+!/build/
+build/bin
+node_modules
+frontend/dist
+frontend/package.json.md5

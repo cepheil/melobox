@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup and device-transfer rules for Android 12+. Keep in sync with backup_rules.xml
+     and app.melobox.data.StoragePaths. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="music" />
+        <exclude domain="external" path="music" />
+        <exclude domain="file" path="datastore/credentials.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="music" />
+        <exclude domain="external" path="music" />
+        <exclude domain="file" path="datastore/credentials.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>

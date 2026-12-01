@@ -1,0 +1,41 @@
+package app.melobox.data.db
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/** Every schema step. Each one is covered by MigrationTest against the exported schemas. */
+object Migrations {
+
+    /** v2: the cloud scanner remembers which bucket objects it has already read. */
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `cloud_object` (`key` TEXT NOT NULL, `etag` TEXT NOT NULL, " +
+                    "`size` INTEGER NOT NULL, `last_modified` INTEGER NOT NULL, `track_id` INTEGER, PRIMARY KEY(`key`))",
+            )
+        }
+    }
+
+    /** v3: the download queue. */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `download_task` (`track_id` INTEGER NOT NULL, `state` TEXT NOT NULL, " +
+                    "`bytes_done` INTEGER NOT NULL, `bytes_total` INTEGER NOT NULL, `error` TEXT, `added_at` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`track_id`), FOREIGN KEY(`track_id`) REFERENCES `track`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+        }
+    }
+
+    /** v4: download quality and history (finished rows stay, state DONE). */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `download_task` ADD COLUMN `quality` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `download_task` ADD COLUMN `finished_at` INTEGER")
+            db.execSQL("ALTER TABLE `download_task` ADD COLUMN `result_bytes` INTEGER")
+            db.execSQL("ALTER TABLE `download_task` ADD COLUMN `result_format` TEXT")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand: deep indigo-violet of the launcher icon. -->
+    <color name="ic_launcher_background">#4B3CC7</color>
+    <color name="splash_background">#FBF8FF</color>
+</resources>

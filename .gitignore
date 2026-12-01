@@ -1,0 +1,25 @@
+# IDE (IntelliJ / Android Studio)
+.idea/
+*.iml
+out/
+
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+/local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Signing secrets — never commit
+*.jks
+*.keystore
+keystore.properties
+
+# OS
+.DS_Store
+Thumbs.db
+

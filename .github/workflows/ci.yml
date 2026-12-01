@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # libopus is a submodule built from source (core/transcode/src/main/cpp/opus).
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build, test, lint, check distribution rules
+        run: ./gradlew assemblePlayDebug assembleFullDebug test lintPlayDebug lintFullDebug verifyPlayHasNoPluginCode

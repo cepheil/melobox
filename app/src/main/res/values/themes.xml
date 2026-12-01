@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window theme only; all UI theming is done in Compose (MeloboxTheme). -->
+    <style name="Theme.Melobox" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Shown while the app starts; replaced by Theme.Melobox in MainActivity. -->
+    <style name="Theme.Melobox.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Melobox</item>
+    </style>
+</resources>

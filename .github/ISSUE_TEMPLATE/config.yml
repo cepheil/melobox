@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question / Вопрос
+    url: https://melobox.app/#faq
+    about: FAQ on the site; anything else — support@melobox.app
+  - name: Cloudflare R2 setup / Подключение R2
+    url: https://melobox.app/r2
+    about: Step-by-step guide to the bucket and a read-only key

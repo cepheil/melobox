@@ -1,0 +1,77 @@
+name: Release
+
+# A tag vX.Y.Z builds the full APK from exactly that source, signs it with the project key and
+# publishes it as a GitHub release with its SHA-256. The tag must match versionName.
+#
+# Repository secrets:
+#   MELOBOX_KEYSTORE_BASE64   the .jks file, base64 (certutil -encode / base64 -w0)
+#   MELOBOX_KEYSTORE_PASSWORD
+#   MELOBOX_KEY_ALIAS
+#   MELOBOX_KEY_PASSWORD
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # libopus is a submodule built from source.
+          submodules: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Tag matches versionName
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME but versionName is $version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Tests and checks
+        run: ./gradlew test lintFullDebug verifyPlayHasNoPluginCode
+
+      - name: Build and sign
+        env:
+          MELOBOX_KEYSTORE_BASE64: ${{ secrets.MELOBOX_KEYSTORE_BASE64 }}
+          MELOBOX_KEYSTORE_PASSWORD: ${{ secrets.MELOBOX_KEYSTORE_PASSWORD }}
+          MELOBOX_KEY_ALIAS: ${{ secrets.MELOBOX_KEY_ALIAS }}
+          MELOBOX_KEY_PASSWORD: ${{ secrets.MELOBOX_KEY_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/melobox-full.jks"
+          echo "$MELOBOX_KEYSTORE_BASE64" | base64 -d > "$keystore"
+          MELOBOX_KEYSTORE_FILE="$keystore" ./gradlew :app:assembleFullRelease
+          rm -f "$keystore"
+
+      - name: Verify signature and name the APK
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          apk=app/build/outputs/apk/full/release/app-full-release.apk
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt
+          # The project's certificate (also printed in the README).
+          grep -q "d9badeeab8a21ac2a98bee63515b413d3c10230412c453831f5b87efb7020870" certs.txt
+          out="melobox-full-$VERSION.apk"
+          cp "$apk" "$out"
+          sha256sum "$out" > "$out.sha256"
+          cat "$out.sha256"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "melobox-full-$VERSION.apk" "melobox-full-$VERSION.apk.sha256" \
+            --title "Melobox $VERSION" \
+            --notes-from-tag \
+            --verify-tag

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="Melobox">
+  <defs>
+    <radialGradient id="bg" cx="28%" cy="16%" r="105%"><stop offset="0" stop-color="#A3ABFF"/><stop offset=".38" stop-color="#5B49DD"/><stop offset=".75" stop-color="#33188A"/><stop offset="1" stop-color="#1A0B4F"/></radialGradient>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6E2FF"/><stop offset="1" stop-color="#CBC4FF"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ACA2F9"/><stop offset="1" stop-color="#8A7DEE"/></linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#bg)"/>
+  <path fill="#3E2FB8" d="M54 47L77 58L54 69L31 58Z"/>
+  <path fill="#6A59E8" d="M31 58L54 47L77 58L72.8 60L54 51L35.2 60Z"/>
+  <path fill="url(#l)" d="M31 58L54 69L54 87L31 76Z"/>
+  <path fill="url(#r)" d="M54 69L77 58L77 76L54 87Z"/>
+  <path fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" d="M31 58L54 69L77 58"/>
+  <path fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".7" d="M54 69.6V86.4"/>
+  <circle cx="49.6" cy="45.6" r="5.2" fill="#fff"/>
+  <rect x="52.4" y="22" width="3.2" height="24" rx="1.6" fill="#fff"/>
+  <path fill="#fff" d="M55.4 22.4C61.6 23.4 66.2 27.6 65.3 34.8C63.7 30.9 60.3 29 55.4 28.7Z"/>
+</svg>
