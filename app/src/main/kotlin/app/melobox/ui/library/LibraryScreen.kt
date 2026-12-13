@@ -411,7 +411,7 @@ private fun ArtistsList(container: AppContainer, nav: Navigator, match: TextMatc
 
 /** The search field under the tabs: filters the open tab as you type. */
 @Composable
-private fun TabSearchField(query: String, onQuery: (String) -> Unit, hint: String, onClose: () -> Unit) {
+fun TabSearchField(query: String, onQuery: (String) -> Unit, hint: String, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }

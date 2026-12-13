@@ -1,5 +1,6 @@
 package app.melobox.ui.settings
 
+import app.melobox.ui.player.vizName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -116,6 +117,18 @@ fun AppearanceSection(container: AppContainer) {
         }
         ToggleRow(R.drawable.ic_layers, stringResource(R.string.glass), stringResource(R.string.glass_sub), current.glass) {
             update { it.copy(glass = !it.glass) }
+        }
+        // ✦ in the player's corner does the same; here for finding it and for "off".
+        Row(
+            Modifier.fillMaxWidth().clickable { update { it.copy(visualization = it.visualization.next()) } }.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_sparkle), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.set_viz), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.set_viz_sub, stringResource(vizName(current.visualization))), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         ToggleRow(R.drawable.ic_navbar, stringResource(R.string.bottom_nav), stringResource(R.string.bottom_nav_sub), current.bottomNav) {
             update { it.copy(bottomNav = !it.bottomNav) }

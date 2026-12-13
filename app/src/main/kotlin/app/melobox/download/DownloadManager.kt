@@ -156,13 +156,16 @@ class DownloadManager(
      * returns how many were added.
      */
     suspend fun enqueue(tracks: List<TrackEntity>, quality: Int? = null): Int {
-        val todo = tracks.filter { it.source == TrackSource.CLOUD && it.cloudKey != null && it.available }
+        val todo = tracks.filter { (it.source == TrackSource.CLOUD && it.cloudKey != null || it.source == TrackSource.CATALOG) && it.available }
         if (todo.isEmpty()) return 0
         val q = quality ?: settings.quality.first()
         val at = now()
         todo.forEach { cancelled.remove(it.id) }
         todo.map { it.id }.chunked(SQL_CHUNK).forEach { dao.deleteDone(it) }
-        dao.insert(todo.mapIndexed { i, t -> DownloadTaskEntity(t.id, DownloadState.QUEUED, bytesTotal = t.sizeBytes ?: 0, addedAt = at + i, quality = q) })
+        // Catalog files are kept as the catalog gives them (MP3 or FLAC, as the user chose).
+        dao.insert(todo.mapIndexed { i, t ->
+            DownloadTaskEntity(t.id, DownloadState.QUEUED, bytesTotal = t.sizeBytes ?: 0, addedAt = at + i, quality = if (t.source == TrackSource.CATALOG) 0 else q)
+        })
         schedule()
         return todo.size
     }
@@ -271,8 +274,9 @@ class DownloadManager(
     // volume mid-way can't split a track's .part and final file across volumes.
 
     /** Named by track id: bucket keys can hold characters an SD card's file system refuses. */
-    private fun finalFile(dir: File, t: TrackEntity): File {
-        val ext = t.cloudKey?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.length in 1..5 } ?: "audio"
+    private fun finalFile(dir: File, t: TrackEntity, format: String? = null): File {
+        val ext = t.cloudKey?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.length in 1..5 }
+            ?: when (format) { "MP3" -> "mp3"; "FLAC" -> "flac"; "Ogg" -> "ogg"; else -> null } ?: "audio"
         return File(dir, "${t.id}.$ext")
     }
 
@@ -302,13 +306,20 @@ class DownloadManager(
     internal suspend fun downloadOne(task: DownloadTaskEntity): Outcome {
         val track = db.trackDao().get(task.trackId)
         val key = track?.cloudKey
-        if (track == null || key == null || track.source != TrackSource.CLOUD) {
+        val catalog = if (track?.source == TrackSource.CATALOG) db.catalogDao().get(track.id) else null
+        val url: suspend () -> String? = when {
+            track == null -> { { null } }
+            track.source == TrackSource.CLOUD && key != null -> { { cloud.presignedUrl(key) } }
+            catalog?.downloadUrl != null -> { { catalog.downloadUrl } }
+            else -> { { null } }
+        }
+        if (track == null || (track.source == TrackSource.CLOUD && key == null) || (track.source != TrackSource.CLOUD && catalog?.downloadUrl == null)) {
             dao.delete(listOf(task.trackId))
             return Outcome.Cancelled
         }
         dao.setState(track.id, DownloadState.RUNNING)
         val outcome = try {
-            fetch(track, key, task.quality)
+            fetch(track, url, catalog?.format, task.quality)
         } catch (e: IOException) {
             Outcome.Retry(e.message ?: e.javaClass.simpleName)
         }
@@ -326,8 +337,9 @@ class DownloadManager(
         return outcome
     }
 
-    private suspend fun fetch(track: TrackEntity, key: String, quality: Int): Outcome = withContext(Dispatchers.IO) {
-        val url = cloud.presignedUrl(key) ?: return@withContext Outcome.Failed("cloud not connected")
+    /** [catalogFormat]: set for a catalog track, whose size is only an estimate until it arrives. */
+    private suspend fun fetch(track: TrackEntity, link: suspend () -> String?, catalogFormat: String?, quality: Int): Outcome = withContext(Dispatchers.IO) {
+        val url = link() ?: return@withContext Outcome.Failed("cloud not connected")
         // The card is out (or the folder permission gone): keep it queued, it runs again later.
         val dest = storage.downloadTarget() ?: return@withContext Outcome.Retry("storage not available")
         // The user's own folder is written once, at the end; the work happens in a local folder.
@@ -336,17 +348,19 @@ class DownloadManager(
             is DownloadTarget.Saf -> storage.stagingDir()
         }
         val part = partFile(dir, track.id)
-        val expected = track.sizeBytes ?: -1
+        val expected = if (catalogFormat != null) -1 else track.sizeBytes ?: -1
         var have = if (part.exists()) part.length() else 0L
         if (expected > 0 && have > expected) { part.delete(); have = 0 }
         if (expected > 0 && storage.allocatable(dir) < expected - have + RESERVE_BYTES) return@withContext Outcome.Failed("not enough space")
 
-        if (have == 0L || have < expected) {
+        if (have == 0L || have < expected || expected < 0) {
             val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
             client.newCall(request).execute().use { resp ->
                 val append = when (resp.code) {
                     206 -> true
                     200 -> { have = 0; false } // server ignored the range: start over
+                    // Catalog files have no known size: a part that is already whole gets "nothing past the end".
+                    416 -> if (have > 0 && expected < 0) return@use else return@withContext Outcome.Retry("HTTP 416")
                     403, 404 -> return@withContext Outcome.Failed("HTTP ${resp.code}")
                     else -> return@withContext Outcome.Retry("HTTP ${resp.code}")
                 }
@@ -455,7 +469,7 @@ class DownloadManager(
     }
 
     private suspend fun keepOriginal(dir: File, dest: DownloadTarget, track: TrackEntity, part: File, format: String): Outcome {
-        val target = finalFile(dir, track)
+        val target = finalFile(dir, track, format)
         target.delete()
         if (!part.renameTo(target)) return Outcome.Failed("cannot save file")
         return commit(dest, track, target, format)

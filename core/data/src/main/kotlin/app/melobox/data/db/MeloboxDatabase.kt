@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import app.melobox.data.catalog.CatalogDao
+import app.melobox.data.catalog.CatalogTrackEntity
+import app.melobox.data.radio.RadioDao
+import app.melobox.data.radio.RadioStationEntity
 
 /**
  * Bump [version] on every schema change and add a migration: users must never lose playlists.
@@ -19,8 +23,10 @@ import androidx.room.RoomDatabase
         TrackUserDataEntity::class,
         CloudObjectEntity::class,
         DownloadTaskEntity::class,
+        RadioStationEntity::class,
+        CatalogTrackEntity::class,
     ],
-    version = 5,
+    version = 7,
     exportSchema = true,
 )
 abstract class MeloboxDatabase : RoomDatabase() {
@@ -30,6 +36,8 @@ abstract class MeloboxDatabase : RoomDatabase() {
     abstract fun cloudObjectDao(): CloudObjectDao
     abstract fun artworkDao(): ArtworkDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun radioDao(): RadioDao
+    abstract fun catalogDao(): CatalogDao
 
     companion object {
         const val FILE_NAME = "melobox.db"

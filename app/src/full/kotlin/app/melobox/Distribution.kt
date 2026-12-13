@@ -28,4 +28,10 @@ object Distribution {
 
     /** GitHub repository whose releases the app checks for updates (Settings → App). */
     val updateRepo: String? = "cepheil/melobox"
+
+    /** Free-licence music catalogs in Explore (their NC licences rule out the ad-supported build). */
+    const val catalogs: Boolean = true
+
+    /** Jamendo API client id (public by design: it ships in the APK; read-only use, no OAuth). */
+    val jamendoClientId: String? = "8c4244be"
 }

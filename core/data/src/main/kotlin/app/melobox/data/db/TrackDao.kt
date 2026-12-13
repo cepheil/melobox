@@ -37,6 +37,12 @@ abstract class TrackDao {
     /** The only write path for tracks: name keys are recomputed here. */
     suspend fun upsert(tracks: List<TrackEntity>) = upsertRaw(tracks.map { it.withKeys() })
 
+    /** A new row (catalog tracks); keys computed like in [upsert]. Returns its id. */
+    suspend fun insertNew(track: TrackEntity): Long = insertRaw(track.withKeys())
+
+    @androidx.room.Insert
+    protected abstract suspend fun insertRaw(track: TrackEntity): Long
+
     @Query("SELECT * FROM track WHERE id = :id")
     abstract suspend fun get(id: Long): TrackEntity?
 
@@ -58,7 +64,10 @@ abstract class TrackDao {
     abstract suspend fun setAvailable(ids: List<Long>)
 
     /** A finished download: the same row (likes and playlists stay), now playing from [localUri]. */
-    @Query("UPDATE track SET source = 'DOWNLOADED', local_uri = :localUri, available = 1 WHERE id = :id AND cloud_key IS NOT NULL")
+    @Query(
+        "UPDATE track SET source = 'DOWNLOADED', local_uri = :localUri, available = 1 " +
+            "WHERE id = :id AND (cloud_key IS NOT NULL OR id IN (SELECT track_id FROM catalog_track))",
+    )
     abstract suspend fun markDownloaded(id: Long, localUri: String)
 
     /**
@@ -67,8 +76,8 @@ abstract class TrackDao {
      */
     @Query(
         """
-        UPDATE track SET source = 'CLOUD', local_uri = NULL,
-            available = (cloud_key IN (SELECT `key` FROM cloud_object))
+        UPDATE track SET source = CASE WHEN cloud_key IS NULL THEN 'CATALOG' ELSE 'CLOUD' END, local_uri = NULL,
+            available = CASE WHEN cloud_key IS NULL THEN 1 ELSE (cloud_key IN (SELECT `key` FROM cloud_object)) END
         WHERE id IN (:ids) AND source = 'DOWNLOADED'
         """,
     )

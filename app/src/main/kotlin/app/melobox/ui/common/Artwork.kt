@@ -50,6 +50,31 @@ object Artwork {
     fun resolve(uri: String): String =
         if (uri.startsWith(ARTWORK)) storedDir?.let { "file://" + File(it, uri.removePrefix(ARTWORK)).path } ?: uri else uri
 
+    private val web by lazy {
+        okhttp3.OkHttpClient.Builder().connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    /** A small web image, scaled down; anything over 2 MB is not a logo and is skipped. */
+    private fun fetchImage(url: String): Bitmap? = runCatching {
+        val request = okhttp3.Request.Builder().url(url).header("User-Agent", "Melobox").build()
+        web.newCall(request).execute().use { r ->
+            if (!r.isSuccessful || r.body.contentLength() > MAX_IMAGE) return@use null
+            // Only pictures, and never more than MAX_IMAGE: a wrong URL may be an endless audio stream.
+            if (r.body.contentType()?.type?.equals("image", ignoreCase = true) == false) return@use null
+            val source = r.body.source()
+            if (source.request(MAX_IMAGE + 1)) return@use null
+            val bytes = source.buffer.readByteArray()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= SIZE_PX && bounds.outHeight / (sample * 2) >= SIZE_PX) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
+
+    private const val MAX_IMAGE = 2_000_000L
+
     fun cached(uri: String?): ImageBitmap? = uri?.let { cache.get(it)?.asImageBitmap() }
 
     suspend fun load(context: Context, uri: String): ImageBitmap? {
@@ -61,6 +86,8 @@ object Artwork {
                 real.startsWith("file://") -> decodeFile(real.removePrefix("file://"))
                 // Cloud tracks without a stored cover: nothing to load from the stream URI.
                 real.startsWith("melobox-cloud:") -> null
+                // Station logos (internet radio), only when the user turned logos on.
+                real.startsWith("https://") || real.startsWith("http://") -> fetchImage(real)
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> null
                 else -> runCatching { context.contentResolver.loadThumbnail(real.toUri(), Size(SIZE_PX, SIZE_PX), null) }.getOrNull()
             }

@@ -76,8 +76,14 @@ internal object CloudStreams {
     ).also { cache = it }
 
     /** Local files read directly; cloud tracks through the cache and a fresh signed URL. */
+    /** Generic on purpose: nothing about the user or the device. */
+    const val USER_AGENT = "Melobox"
+
     fun dataSourceFactory(context: Context, host: StreamHost?): DataSource.Factory {
-        val local = DefaultDataSource.Factory(context)
+        // Files and plain web streams (internet radio). Stations often redirect between http and
+        // https; cloud links below never do.
+        val web = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(USER_AGENT)
+        val local = DefaultDataSource.Factory(context, web)
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false)
         val resolving = ResolvingDataSource.Factory(http) { spec ->
             val key = CloudUri.keyOf(spec.uri) ?: return@Factory spec

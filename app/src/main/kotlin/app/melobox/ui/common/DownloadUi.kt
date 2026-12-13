@@ -168,6 +168,7 @@ fun whereLabel(t: TrackEntity, marks: TrackMarks): String = stringResource(
         t.source == TrackSource.DOWNLOADED -> R.string.where_downloaded
         marks.isCached(t) -> R.string.where_cached
         t.source == TrackSource.CLOUD -> R.string.where_cloud
+        t.source == TrackSource.CATALOG -> R.string.where_catalog
         else -> R.string.where_phone
     },
 ) + when (marks.otherCopy[t.id]) {

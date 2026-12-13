@@ -18,4 +18,10 @@ object Distribution {
 
     /** No update check of its own: Google Play updates this build. */
     val updateRepo: String? = null
+
+    /** No catalogs: most free-licence music is non-commercial, and this build shows ads. */
+    const val catalogs: Boolean = false
+
+    /** No catalogs in this build. */
+    val jamendoClientId: String? = null
 }

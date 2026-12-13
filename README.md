@@ -33,6 +33,8 @@
 - **Plays what you have.** FLAC, ALAC (decoded bit-exact even where Android can't), MP3, AAC, Ogg Vorbis, Opus, WAV — and the music already on the phone, in the same library.
 - **Sounds right.** EBU R128 loudness per track and album, a 10-band equalizer with presets.
 - **Offline.** Downloads and recently played tracks play without a network; keep them on an SD card or in a folder other players see.
+- **Radio and free music.** Internet radio from [Radio Browser](https://www.radio-browser.info/). Freely licensed music from [Jamendo](https://www.jamendo.com/) and [Internet Archive](https://archive.org/) — listen, or download to the library in the original format, with the author and license at hand.
+- **Something to look at.** Seven visualizations for the player, from an oscilloscope to ferrofluid and ink logograms; the sound comes from the player itself, no microphone permission.
 
 ## Download
 
@@ -63,7 +65,7 @@ The Windows companion program lives in [`desktop/`](desktop/README.md) (Go + Wai
 
 ## Privacy
 
-Melobox has no servers, accounts or analytics. It connects only to the bucket you configure. Details: [melobox.app/privacy](https://melobox.app/privacy).
+Melobox has no servers, accounts or analytics. It connects to the bucket you configure and, only when you use them, to the radio and music catalogs; the GitHub build also checks GitHub for updates once a day (can be turned off). Details: [melobox.app/privacy](https://melobox.app/privacy).
 
 ## Feedback
 

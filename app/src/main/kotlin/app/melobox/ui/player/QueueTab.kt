@@ -82,6 +82,8 @@ fun QueueTab(container: AppContainer, match: TextMatch) {
     val played = queue.played.filter(keep)
     val current = queue.current?.takeIf(keep)
 
+    if (state.isRadio) return EmptyState(stringResource(R.string.queue_radio))
+    if (state.catalogId != null) return EmptyState(stringResource(R.string.queue_catalog))
     if (queue.current == null && queue.upcoming.isEmpty()) return EmptyState(stringResource(R.string.queue_none))
     if (!match.isEmpty && played.isEmpty() && current == null && shown.isEmpty()) return EmptyState(stringResource(R.string.nothing_found))
     Column(Modifier.fillMaxSize()) {

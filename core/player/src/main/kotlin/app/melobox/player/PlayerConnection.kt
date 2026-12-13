@@ -30,6 +30,30 @@ data class PlayItem(
     val artUri: String? = null,
 )
 
+/** An internet radio station handed to the player. */
+data class RadioItem(
+    /** The catalogue's station id. */
+    val id: String,
+    val url: String,
+    val name: String,
+    /** Where it broadcasts from ("London, UK"), shown under the name. */
+    val place: String?,
+    /** Station logo; null when logos are off. */
+    val artUri: String? = null,
+    val hls: Boolean = false,
+)
+
+/** A track streamed from a free-licence catalog without adding it to the library. */
+data class CatalogItem(
+    /** "jamendo:2069449" and the like. */
+    val id: String,
+    val url: String,
+    val title: String,
+    val artist: String?,
+    val album: String?,
+    val artUri: String? = null,
+)
+
 enum class RepeatMode { OFF, ALL, ONE }
 
 /** One queue row: the player's item [index] (stable until the queue changes) and what it plays. */
@@ -71,8 +95,15 @@ data class PlayerUiState(
     val unsupportedCodec: String? = null,
     /** What the decoder reports about the current file; null until the tracks are known. */
     val audioFormat: AudioFormatInfo? = null,
+    /** Set while a radio station plays: its catalogue id, name, and what it says is on air. */
+    val stationId: String? = null,
+    val station: String? = null,
+    val streamTitle: String? = null,
+    /** Set while a catalog track plays that is not in the library. */
+    val catalogId: String? = null,
 ) {
-    val hasTrack: Boolean get() = trackId != null
+    val hasTrack: Boolean get() = trackId != null || stationId != null || catalogId != null
+    val isRadio: Boolean get() = stationId != null
 }
 
 /**
@@ -186,6 +217,26 @@ class PlayerConnection(context: Context) {
         }
     }
 
+    /**
+     * Plays [stations] as the queue, starting at [index]: next / previous switch stations. A station
+     * replaces the track queue (it has none of its own).
+     */
+    fun playRadio(stations: List<RadioItem>, index: Int) = withController { c ->
+        c.setMediaItems(stations.map(::toMediaItem), index.coerceIn(0, (stations.size - 1).coerceAtLeast(0)), C.TIME_UNSET)
+        c.shuffleModeEnabled = false
+        c.repeatMode = Player.REPEAT_MODE_ALL
+        c.prepare()
+        c.play()
+    }
+
+    /** Streams catalog tracks (not in the library) as the queue, from [index]. */
+    fun playCatalog(items: List<CatalogItem>, index: Int) = withController { c ->
+        c.setMediaItems(items.map(::toMediaItem), index.coerceIn(0, (items.size - 1).coerceAtLeast(0)), 0)
+        c.shuffleModeEnabled = false
+        c.prepare()
+        c.play()
+    }
+
     fun togglePlay() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
 
     /**
@@ -284,14 +335,23 @@ class PlayerConnection(context: Context) {
     private fun publish(p: Player) {
         val meta = p.mediaMetadata
         val extras = (p as? MediaController)?.sessionExtras ?: Bundle.EMPTY
+        val stationId = p.currentMediaItem?.mediaId?.takeIf { it.startsWith(RADIO_PREFIX) }?.removePrefix(RADIO_PREFIX)
+        val station = p.currentMediaItem?.mediaMetadata?.station?.toString()
         _state.value = PlayerUiState(
+            catalogId = p.currentMediaItem?.mediaId?.takeIf { it.startsWith(CATALOG_PREFIX) }?.removePrefix(CATALOG_PREFIX),
+            stationId = stationId,
+            station = station,
+            // ICY "StreamTitle" from the stream replaces the item's title (the station name).
+            streamTitle = if (stationId == null) null else meta.title?.toString()?.trim()?.takeIf { it.isNotEmpty() && it != station },
             connected = true,
             trackId = p.currentMediaItem?.mediaId?.toLongOrNull(),
             title = meta.title?.toString().orEmpty(),
             artist = meta.artist?.toString(),
             album = meta.albumTitle?.toString(),
             uri = p.currentMediaItem?.localConfiguration?.uri?.toString(),
-            artUri = meta.artworkUri?.toString() ?: p.currentMediaItem?.localConfiguration?.uri?.toString(),
+            // A local file is its own thumbnail source; a network stream (radio, catalog) never is.
+            artUri = meta.artworkUri?.toString()
+                ?: p.currentMediaItem?.localConfiguration?.uri?.toString()?.takeUnless { it.startsWith("http://") || it.startsWith("https://") },
             blocked = (p.playerError?.cause as? StreamBlockedException)?.reason,
             failed = p.playerError != null,
             isPlaying = p.isPlaying,
@@ -310,6 +370,40 @@ class PlayerConnection(context: Context) {
     }
 
 }
+
+internal const val RADIO_PREFIX = "radio:"
+internal const val CATALOG_PREFIX = "catalog:"
+
+internal fun toMediaItem(c: CatalogItem): MediaItem = MediaItem.Builder()
+    .setMediaId(CATALOG_PREFIX + c.id)
+    .setUri(Uri.parse(c.url))
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(c.title)
+            .setArtist(c.artist)
+            .setAlbumTitle(c.album)
+            .setArtworkUri(c.artUri?.let(Uri::parse))
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .build(),
+    )
+    .build()
+
+internal fun toMediaItem(r: RadioItem): MediaItem = MediaItem.Builder()
+    .setMediaId(RADIO_PREFIX + r.id)
+    .setUri(Uri.parse(r.url))
+    .apply { if (r.hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(r.name)
+            .setStation(r.name)
+            .setArtist(r.place)
+            .setArtworkUri(r.artUri?.let(Uri::parse))
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .build(),
+    )
+    .build()
 
 internal fun toMediaItem(item: PlayItem, albumInOrder: Boolean): MediaItem = MediaItem.Builder()
     .setMediaId(item.id.toString())

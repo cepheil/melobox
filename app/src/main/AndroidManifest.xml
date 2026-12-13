@@ -28,6 +28,7 @@
     <!-- Backup rules exclude music and device-bound credentials; see BackupRulesTest. -->
     <application
         android:name=".MeloboxApp"
+        android:usesCleartextTraffic="true"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"

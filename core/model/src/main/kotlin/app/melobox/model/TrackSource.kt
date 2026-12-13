@@ -13,4 +13,10 @@ enum class TrackSource {
 
     /** An object in the user's R2 bucket that is not on the device. */
     CLOUD,
+
+    /**
+     * A track from a free-licence catalog (Jamendo, Internet Archive) the user added to the
+     * library, not (or no longer) downloaded: it streams. Downloaded, it becomes [DOWNLOADED].
+     */
+    CATALOG,
 }

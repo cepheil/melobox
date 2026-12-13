@@ -1,5 +1,7 @@
 package app.melobox.ui.common
 
+import app.melobox.ui.explore.LicenseSheet
+import app.melobox.data.catalog.Catalog
 import app.melobox.download.DownloadSettings
 import app.melobox.model.TrackSource
 import android.widget.Toast
@@ -75,6 +77,14 @@ fun TrackMenu(
     val marks = LocalTrackMarks.current
     val downloads = rememberDownloadActions(container)
     val dlQuality by container.downloads.quality.collectAsState()
+    val catalogInfo by remember(track.id) { db.catalogDao().observe(track.id) }.collectAsState(initial = null)
+    var licenseOpen by remember { mutableStateOf(false) }
+    catalogInfo?.let { info ->
+        if (licenseOpen) LicenseSheet(
+            container, nav, track.title, track.artist, track.album, info.license, Catalog.ofId(info.catalogId), info.pageUrl, info.artworkUrl,
+            download = null, albumId = null, albumTitle = null, onDismiss = { licenseOpen = false; onDismiss() },
+        )
+    }
 
     fun addTo(id: Long, name: String) = scope.launch {
         db.playlistDao().addTracks(id, listOf(track.id), System.currentTimeMillis())
@@ -119,10 +129,23 @@ fun TrackMenu(
                         MenuItem(R.drawable.ic_download, stringResource(R.string.dl_track), subtitle = qualityNote(listOf(track), dlQuality ?: DownloadSettings.DEFAULT_QUALITY)) {
                             downloads.enqueue(listOf(track)); onDismiss()
                         }
+                    track.source == TrackSource.CATALOG && catalogInfo?.downloadUrl != null ->
+                        MenuItem(R.drawable.ic_download, stringResource(R.string.dl_track), subtitle = catalogInfo?.format) {
+                            scope.launch { container.downloads.enqueue(listOf(track)) }; onDismiss()
+                        }
                     track.source == TrackSource.DOWNLOADED ->
-                        MenuItem(R.drawable.ic_delete, stringResource(R.string.dl_remove), subtitle = stringResource(R.string.dl_remove_sub), tint = MaterialTheme.colorScheme.error) {
+                        MenuItem(
+                            R.drawable.ic_delete, stringResource(R.string.dl_remove),
+                            subtitle = stringResource(if (catalogInfo != null) R.string.dl_remove_sub_catalog else R.string.dl_remove_sub),
+                            tint = MaterialTheme.colorScheme.error,
+                        ) {
                             downloads.remove(listOf(track)); onDismiss()
                         }
+                }
+                if (track.source == TrackSource.CATALOG) {
+                    MenuItem(R.drawable.ic_remove, stringResource(R.string.cat_remove), tint = MaterialTheme.colorScheme.error) {
+                        scope.launch { db.trackDao().delete(listOf(track.id)) }; onDismiss()
+                    }
                 }
                 if (track.available) {
                     MenuItem(R.drawable.ic_queue_next, stringResource(R.string.play_next)) {
@@ -161,6 +184,11 @@ fun TrackMenu(
                     MenuItem(R.drawable.ic_album, stringResource(R.string.go_to_album)) {
                         onDismiss()
                         nav.push(Route.Album(track.albumArtistKey, albumKey))
+                    }
+                }
+                if (catalogInfo != null) {
+                    MenuItem(R.drawable.ic_info, stringResource(R.string.cat_license_title), subtitle = listOfNotNull(catalogInfo?.license?.name, Catalog.ofId(catalogInfo!!.catalogId)?.label).joinToString(" · ")) {
+                        licenseOpen = true
                     }
                 }
                 track.albumArtistKey?.let { artistKey ->

@@ -102,7 +102,7 @@ object DemoShots {
             "sound" -> { nav.switchTo(Route.Settings); nav.push(Route.Sound) }
             "eq" -> { nav.switchTo(Route.Settings); nav.push(Route.Sound); scrollToEq.value = true }
             "downloads" -> nav.switchTo(Route.Downloads)
-            "search" -> nav.switchTo(Route.Search)
+            "explore" -> nav.switchTo(Route.Explore)
         }
     }
 }

@@ -1,5 +1,9 @@
 package app.melobox
 
+import app.melobox.catalog.Catalogs
+import app.melobox.catalog.CatalogSettings
+import app.melobox.radio.RadioSettings
+import app.melobox.radio.RadioCatalog
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import app.melobox.data.Duplicates
@@ -105,6 +109,15 @@ class AppContainer(private val appContext: Context) {
             if (merge) Duplicates.find(tracks, prefer) else Duplicates.NONE
         }.flowOn(Dispatchers.Default).stateIn(appScope, SharingStarted.Eagerly, Duplicates.NONE)
     }
+
+    /** Free-licence catalogs (full build only: [Distribution.jamendoClientId] is null in play). */
+    val catalogs: Catalogs? by lazy {
+        Distribution.jamendoClientId?.let { Catalogs(it, database, artworkStore, CatalogSettings(appContext), appScope) }
+    }
+
+    /** Internet radio: the Radio Browser catalogue and the logo setting. */
+    val radioCatalog: RadioCatalog by lazy { RadioCatalog() }
+    val radioSettings: RadioSettings by lazy { RadioSettings(appContext) }
 
     /** New releases on GitHub; null in the Play build. */
     val updates: UpdateChecker? by lazy { Distribution.updateRepo?.let { UpdateChecker(appContext, it, BuildConfig.VERSION_NAME) } }

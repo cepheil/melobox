@@ -45,5 +45,29 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /** v6: internet radio — starred ("My stations") and recently played stations. */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `radio_station` (`uuid` TEXT NOT NULL, `name` TEXT NOT NULL, `url` TEXT NOT NULL, " +
+                    "`codec` TEXT, `bitrate` INTEGER, `country` TEXT, `country_code` TEXT, `state` TEXT, `tags` TEXT, `favicon` TEXT, " +
+                    "`hls` INTEGER NOT NULL, `starred` INTEGER NOT NULL, `starred_at` INTEGER NOT NULL, `played_at` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`uuid`))",
+            )
+        }
+    }
+
+    /** v7: tracks added from free-licence catalogs — licence, links, format. */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `catalog_track` (`track_id` INTEGER NOT NULL, `catalog_id` TEXT NOT NULL, `license_url` TEXT, " +
+                    "`page_url` TEXT, `stream_url` TEXT NOT NULL, `download_url` TEXT, `artwork_url` TEXT, `format` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`track_id`), FOREIGN KEY(`track_id`) REFERENCES `track`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_catalog_track_catalog_id` ON `catalog_track` (`catalog_id`)")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 }

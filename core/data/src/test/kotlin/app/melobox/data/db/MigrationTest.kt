@@ -176,4 +176,67 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun v5ToV6AddsRadioAndKeepsUserData() = runTest {
+        helper.createDatabase(name, 5).apply {
+            execSQL(
+                "INSERT INTO track (id, source, media_store_id, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (7, 'MEDIASTORE', 100, 'Кукушка', 400000, 0, 0, 1, 'кукушка')",
+            )
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at, disliked, disliked_changed_at) VALUES (7, 1, 123, 0, 0)")
+            close()
+        }
+
+        // Validates the migrated schema against the exported 6.json.
+        helper.runMigrationsAndValidate(name, 6, true, Migrations.MIGRATION_5_6).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertTrue(db.userDataDao().get(7)!!.favorite)
+            val station = app.melobox.data.radio.RadioStationEntity("u1", "Jazz Corner", "https://example.org/jazz")
+            db.radioDao().setStarred(station, true, now = 5)
+            assertEquals(listOf("Jazz Corner"), db.radioDao().observeStarred().first().map { it.name })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun v6ToV7AddsCatalogTracksAndKeepsUserData() = runTest {
+        helper.createDatabase(name, 6).apply {
+            execSQL(
+                "INSERT INTO track (id, source, media_store_id, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (7, 'MEDIASTORE', 100, 'Кукушка', 400000, 0, 0, 1, 'кукушка')",
+            )
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at, disliked, disliked_changed_at) VALUES (7, 1, 123, 0, 0)")
+            execSQL("INSERT INTO radio_station (uuid, name, url, hls, starred, starred_at, played_at) VALUES ('u1', 'Jazz', 'https://j', 0, 1, 5, 0)")
+            close()
+        }
+
+        // Validates the migrated schema against the exported 7.json.
+        helper.runMigrationsAndValidate(name, 7, true, Migrations.MIGRATION_6_7).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertTrue(db.userDataDao().get(7)!!.favorite)
+            assertEquals(listOf("Jazz"), db.radioDao().observeStarred().first().map { it.name })
+            val c = app.melobox.data.catalog.CatalogTrack(
+                id = "jamendo:1", title = "Cosmic", artist = "Z", album = "Future", albumId = "jamendo:9", trackNumber = 1,
+                durationMs = 130_000, year = 2023, genres = emptyList(),
+                license = app.melobox.data.catalog.License.parse("http://creativecommons.org/licenses/by-nc-sa/3.0/"),
+                pageUrl = null, streamUrl = "https://s", downloadUrl = "https://d", format = "MP3", sizeBytes = 1, artworkUrl = null,
+            )
+            val id = db.catalogDao().addToLibrary(db.trackDao(), listOf(c), now = 1).single()
+            assertEquals(app.melobox.model.TrackSource.CATALOG, db.trackDao().get(id)!!.source)
+        } finally {
+            db.close()
+        }
+    }
 }

@@ -99,6 +99,8 @@ fun SettingsScreen(container: AppContainer, onOpenFolders: () -> Unit, onOpenSou
         TopAppBar(title = { Text(stringResource(R.string.nav_settings)) })
         LazyColumn(contentPadding = listPadding()) {
             item { AppearanceSection(container) }
+            item { RadioLogosRow(container) }
+            if (container.catalogs != null) item { CatalogFormatRow(container) }
             item { GroupTitle(stringResource(R.string.cloud_title)) }
             item { CloudSettingsRow(container, onOpenCloud) }
             item { StorageSettingsRow(container, onOpenStorage) }
@@ -323,4 +325,39 @@ private fun DuplicateRows(container: AppContainer) {
             onClick = { container.appScope.launch { container.librarySettings.setDuplicates(true, next) } },
         )
     }
+}
+
+/** Station logos come from the stations' own sites, which then see the phone's IP: off by default. */
+@Composable
+private fun RadioLogosRow(container: AppContainer) {
+    val on by container.radioSettings.showLogos.collectAsState(initial = false)
+    val toggle = { container.appScope.launch { container.radioSettings.setShowLogos(!on) }; Unit }
+    SettingsRow(
+        R.drawable.ic_radio,
+        stringResource(R.string.radio_logos),
+        stringResource(R.string.radio_logos_sub),
+        onClick = toggle,
+        trailing = { Switch(checked = on, onCheckedChange = { toggle() }) },
+    )
+}
+
+/** Download format from the catalogs: MP3 (about 1.5 MB a minute) or FLAC where available (about 8). */
+@Composable
+private fun CatalogFormatRow(container: AppContainer) {
+    val catalogs = container.catalogs ?: return
+    val format by catalogs.settings.format.collectAsState(initial = app.melobox.data.catalog.CatalogFormat.MP3)
+    val flac = format == app.melobox.data.catalog.CatalogFormat.FLAC
+    val toggle = {
+        container.appScope.launch {
+            catalogs.settings.setFormat(if (flac) app.melobox.data.catalog.CatalogFormat.MP3 else app.melobox.data.catalog.CatalogFormat.FLAC)
+        }
+        Unit
+    }
+    SettingsRow(
+        R.drawable.ic_download,
+        stringResource(R.string.set_catalog_flac),
+        stringResource(if (flac) R.string.set_catalog_flac_on else R.string.set_catalog_flac_off),
+        onClick = toggle,
+        trailing = { Switch(checked = flac, onCheckedChange = { toggle() }) },
+    )
 }

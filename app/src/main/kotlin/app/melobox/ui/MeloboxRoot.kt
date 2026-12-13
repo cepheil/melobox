@@ -1,5 +1,6 @@
 package app.melobox.ui
 
+import app.melobox.ui.explore.CatalogAlbumScreen
 import app.melobox.ui.common.HiddenCopies
 import app.melobox.ui.common.UpdateBar
 import androidx.compose.ui.unit.sp
@@ -70,7 +71,7 @@ import app.melobox.ui.theme.Appearance
 import app.melobox.ui.library.PlaylistScreen
 import app.melobox.ui.player.MiniPlayer
 import app.melobox.ui.player.PlayerScreen
-import app.melobox.ui.search.SearchScreen
+import app.melobox.ui.explore.ExploreScreen
 import app.melobox.ui.settings.FoldersScreen
 import app.melobox.ui.settings.SettingsScreen
 import app.melobox.ui.settings.SoundScreen
@@ -187,7 +188,7 @@ private fun MainScreen(container: AppContainer) {
                 if (appearance.bottomNav) NavigationBar(containerColor = if (glass) Color.Transparent else NavigationBarDefaults.containerColor) {
                     val items = listOf(
                         Triple(Route.Library, R.drawable.ic_library, R.string.nav_library),
-                        Triple(Route.Search, R.drawable.ic_search, R.string.nav_search),
+                        Triple(Route.Explore, R.drawable.ic_radio, R.string.nav_explore),
                         Triple(Route.Downloads, R.drawable.ic_download, R.string.nav_downloads),
                         Triple(Route.Settings, R.drawable.ic_tune, R.string.nav_settings),
                     )
@@ -227,7 +228,7 @@ private fun MainScreen(container: AppContainer) {
           CompositionLocalProvider(LocalBottomBarPadding provides if (glass) bottom else 0.dp, LocalTrackMarks provides marks) {
             when (val r = nav.current) {
                 Route.Library -> LibraryScreen(container, nav, showTopActions = !appearance.bottomNav)
-                Route.Search -> SearchScreen(container, nav)
+                Route.Explore -> ExploreScreen(container, nav)
                 Route.Downloads -> DownloadsScreen(container)
                 Route.Settings -> SettingsScreen(
                     container,
@@ -245,6 +246,7 @@ private fun MainScreen(container: AppContainer) {
                 is Route.Album -> AlbumScreen(container, nav, r)
                 is Route.Artist -> ArtistScreen(container, nav, r)
                 is Route.Playlist -> PlaylistScreen(container, nav, r)
+                is Route.CatalogAlbum -> CatalogAlbumScreen(container, nav, r)
                 Route.Player -> Unit
             }
           }

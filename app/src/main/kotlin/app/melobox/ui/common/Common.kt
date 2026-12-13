@@ -1,5 +1,6 @@
 package app.melobox.ui.common
 
+import app.melobox.catalog.CatalogStreams
 import androidx.compose.ui.draw.alpha
 import app.melobox.player.PlayerConnection
 import app.melobox.player.CloudUri
@@ -140,9 +141,11 @@ fun PlayerConnection.addToQueueTracks(tracks: List<TrackEntity>): Int {
 /** Every track is playable: local files by URI, cloud tracks by streaming (see CloudUri). */
 fun List<TrackEntity>.toPlayItems(): List<PlayItem> = mapNotNull { t ->
     val missing = t.id in MissingFiles.ids && t.cloudKey != null
-    val uri = (if (missing) null else t.localUri) ?: t.cloudKey?.let(CloudUri::of) ?: return@mapNotNull null
+    val catalogMissing = t.id in MissingFiles.ids
+    val uri = (if (missing || catalogMissing) null else t.localUri) ?: t.cloudKey?.let(CloudUri::of)
+        ?: CatalogStreams.urls[t.id] ?: return@mapNotNull null
     // Cloud and downloaded tracks have their cover stored apart; MediaStore files carry their own.
-    val art = if (t.source != TrackSource.MEDIASTORE) t.coverUri?.let(Artwork::resolve) else null
+    val art = if (t.source != TrackSource.MEDIASTORE) t.coverUri?.let(Artwork::resolve) ?: CatalogStreams.covers[t.id] else null
     PlayItem(t.id, uri, t.title, t.artist, t.album, art)
 }
 
@@ -239,6 +242,7 @@ fun TrackCover(t: TrackEntity) {
             t.source == TrackSource.DOWNLOADED -> R.drawable.ic_download_done to R.string.cd_downloaded
             marks.isCached(t) -> R.drawable.ic_cloud_done to R.string.cd_cached
             t.source == TrackSource.CLOUD -> R.drawable.ic_cloud to R.string.cd_in_cloud
+            t.source == TrackSource.CATALOG -> R.drawable.ic_cloud to R.string.cd_from_catalog
             else -> null to null
         }
         if (badge != null) {

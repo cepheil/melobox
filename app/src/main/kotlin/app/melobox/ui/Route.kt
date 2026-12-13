@@ -8,7 +8,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 
 sealed interface Route {
     data object Library : Route
-    data object Search : Route
+    data object Explore : Route
     data object Downloads : Route
     data object Settings : Route
     data object Folders : Route
@@ -21,10 +21,12 @@ sealed interface Route {
     data class Artist(val key: String, val name: String) : Route
     /** A user playlist, or Favorites when [id] is FAVORITES_PLAYLIST_ID. */
     data class Playlist(val id: Long) : Route
+    /** An album in a free-licence catalog ("jamendo:…", "archive:…"). */
+    data class CatalogAlbum(val id: String, val title: String) : Route
 
     companion object {
         /** Destinations of the bottom bar; switching between them resets the back stack. */
-        val TOP_LEVEL = listOf(Library, Search, Downloads, Settings)
+        val TOP_LEVEL = listOf(Library, Explore, Downloads, Settings)
     }
 }
 
@@ -54,7 +56,7 @@ private const val SEP = '\u001F'
 
 private fun encode(r: Route): String = when (r) {
     Route.Library -> "library"
-    Route.Search -> "search"
+    Route.Explore -> "explore"
     Route.Downloads -> "downloads"
     Route.Settings -> "settings"
     Route.Folders -> "folders"
@@ -66,12 +68,13 @@ private fun encode(r: Route): String = when (r) {
     is Route.Album -> listOf("album", r.artistKey?.let { "+$it" } ?: "-", r.albumKey).joinToString(SEP.toString())
     is Route.Artist -> listOf("artist", r.key, r.name).joinToString(SEP.toString())
     is Route.Playlist -> "playlist$SEP${r.id}"
+    is Route.CatalogAlbum -> listOf("catalbum", r.id, r.title).joinToString(SEP.toString())
 }
 
 private fun decode(s: String): Route {
     val p = s.split(SEP)
     return when (p[0]) {
-        "search" -> Route.Search
+        "explore" -> Route.Explore
         "downloads" -> Route.Downloads
         "settings" -> Route.Settings
         "folders" -> Route.Folders
@@ -83,6 +86,7 @@ private fun decode(s: String): Route {
         "album" -> Route.Album(p[1].takeIf { it.startsWith("+") }?.substring(1), p[2])
         "artist" -> Route.Artist(p[1], p[2])
         "playlist" -> Route.Playlist(p[1].toLong())
+        "catalbum" -> Route.CatalogAlbum(p[1], p.getOrElse(2) { "" })
         else -> Route.Library
     }
 }

@@ -1,5 +1,13 @@
 package app.melobox.ui.player
 
+import app.melobox.ui.theme.Visualization
+import android.widget.Toast
+import app.melobox.ui.explore.downloadCatalog
+import app.melobox.ui.explore.LicenseSheet
+import app.melobox.data.catalog.Catalog
+import app.melobox.catalog.CatalogNowPlaying
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.platform.LocalContext
 import app.melobox.ui.common.setDontLike
@@ -147,9 +155,21 @@ fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit, onMenu: (Long) -> U
             ) {
                 Cover(coverSeed(state), state.album ?: state.title, Modifier.size(48.dp), RoundedCornerShape(10.dp), fontSize = 14, artUri = state.artUri)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (state.isRadio) state.station ?: state.title else state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val error = playbackError(state)
-                    if (error != null) {
+                    if (state.isRadio) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.isPlaying) LiveRed else MaterialTheme.colorScheme.outline))
+                            Text(
+                                state.streamTitle ?: stringResource(R.string.radio_on_air),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    } else if (error != null) {
                         Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     } else state.artist?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -168,7 +188,7 @@ fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit, onMenu: (Long) -> U
                     IconButton(onClick = player::close) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.cd_stop_player)) }
                 }
             }
-            LinearProgressIndicator(
+            if (!state.isRadio) LinearProgressIndicator(
                 progress = { if (state.durationMs > 0) position.toFloat() / state.durationMs else 0f },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(2.dp),
                 drawStopIndicator = {},
@@ -189,6 +209,28 @@ private fun HeartButton(container: AppContainer, trackId: Long) {
             stringResource(if (liked) R.string.remove_from_favorites else R.string.add_to_favorites),
             tint = if (liked) HeartRed else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+/** ♥ and 💔 for a catalog track not in the library yet: either adds it (streaming, no download) and marks it. */
+@Composable
+private fun CatalogMarks(container: AppContainer, track: app.melobox.data.catalog.CatalogTrack) {
+    val context = LocalContext.current
+    val catalogs = container.catalogs ?: return
+    fun add(then: suspend (Long) -> Unit) = container.appScope.launch {
+        catalogs.addToLibrary(listOf(track)).firstOrNull()?.let { then(it) }
+    }
+    IconButton(onClick = { add { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { setDontLike(container, id, true, context); if (container.player.state.value.catalogId == track.id) container.player.next() } } }, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_heart_broken), stringResource(R.string.dont_like),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(24.dp),
+        )
+    }
+    IconButton(onClick = { add { id -> container.database.userDataDao().setFavorite(id, true, System.currentTimeMillis()) } }, modifier = Modifier.size(56.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_heart_outline), stringResource(R.string.add_to_favorites),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp),
         )
     }
 }
@@ -220,6 +262,7 @@ private fun toggleColors() = IconButtonDefaults.filledTonalIconToggleButtonColor
 fun PlayerScreen(container: AppContainer, nav: Navigator, onClose: () -> Unit, onOpenSound: () -> Unit) {
     val player = container.player
     val state by player.state.collectAsState()
+    if (state.isRadio) return RadioPlayerScreen(container, state, onClose, onOpenSound)
     val sound by container.sound.collectAsState()
     val position = rememberPosition(player, state)
     // While dragging, the slider shows the finger position instead of playback.
@@ -230,6 +273,30 @@ fun PlayerScreen(container: AppContainer, nav: Navigator, onClose: () -> Unit, o
     val surface = MaterialTheme.colorScheme.surface
     var menuOpen by remember { mutableStateOf(false) }
     if (menuOpen) state.trackId?.let { TrackMenuById(container, nav, it, onDismiss = { menuOpen = false }) }
+    // A catalog track: streamed from the catalog list, or a library track that came from one.
+    val streamed = state.catalogId?.let { CatalogNowPlaying.tracks[it] }
+    val libCatalog by remember(state.trackId) {
+        state.trackId?.let { container.database.catalogDao().observe(it) } ?: kotlinx.coroutines.flow.flowOf(null)
+    }.collectAsState(initial = null)
+    val inLibrary by remember { container.catalogs?.inLibrary ?: kotlinx.coroutines.flow.flowOf(emptyMap()) }.collectAsState(initial = emptyMap())
+    var licenseOpen by remember { mutableStateOf(false) }
+    if (licenseOpen) {
+        val lib = libCatalog
+        when {
+            streamed != null -> LicenseSheet(
+                container, nav, streamed.title, streamed.artist, streamed.album, streamed.license, streamed.catalog, streamed.pageUrl, streamed.artworkUrl,
+                download = streamed.takeIf { it.downloadUrl != null && it.id !in inLibrary }?.let { listOf(it) },
+                albumId = streamed.albumId, albumTitle = streamed.album, onDismiss = { licenseOpen = false },
+            )
+            lib != null -> LicenseSheet(
+                container, nav, state.title, state.artist, state.album, lib.license, Catalog.ofId(lib.catalogId), lib.pageUrl, lib.artworkUrl,
+                download = null, albumId = null, albumTitle = null, onDismiss = { licenseOpen = false },
+            )
+            else -> licenseOpen = false
+        }
+    }
+    val licenseLine = streamed?.let { listOfNotNull(it.license.name, it.catalog?.label) }
+        ?: libCatalog?.let { listOfNotNull(it.license.name, Catalog.ofId(it.catalogId)?.label) }
 
     Box(Modifier.fillMaxSize().background(surface)) {
         if (art != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -273,12 +340,19 @@ fun PlayerScreen(container: AppContainer, nav: Navigator, onClose: () -> Unit, o
                     modifier = Modifier.weight(1f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                IconButton(onClick = { menuOpen = true }, enabled = state.hasTrack) {
+                IconButton(onClick = { if (streamed != null) licenseOpen = true else menuOpen = true }, enabled = state.hasTrack) {
                     Icon(painterResource(R.drawable.ic_more), stringResource(R.string.cd_more))
                 }
             }
             Spacer(Modifier.weight(0.3f))
-            Cover(coverSeed(state), state.album ?: state.title, Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), fontSize = 64, artUri = state.artUri)
+            val look by container.appearance.collectAsState()
+            val scope = rememberCoroutineScope()
+            PlayerPicture(
+                state.artUri, hue, state.isPlaying, look?.visualization ?: Visualization.SCOPE,
+                onSet = { v -> scope.launch { container.appearanceSettings.update { it.copy(visualization = v) } } },
+                shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+                cover = { Cover(coverSeed(state), state.album ?: state.title, Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), fontSize = 64, artUri = state.artUri) },
+            )
             Spacer(Modifier.weight(0.3f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -298,6 +372,15 @@ fun PlayerScreen(container: AppContainer, nav: Navigator, onClose: () -> Unit, o
                             modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2000),
                         )
                     }
+                    licenseLine?.takeIf { it.isNotEmpty() }?.let { line ->
+                        Text(
+                            line.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 2.dp).clickable { licenseOpen = true },
+                        )
+                    }
                     val quality = qualityLine(container, state)
                     val error = playbackError(state)
                     when {
@@ -311,9 +394,23 @@ fun PlayerScreen(container: AppContainer, nav: Navigator, onClose: () -> Unit, o
                         )
                     }
                 }
-                state.trackId?.let { id ->
+                // A catalog track played from the catalog: once in the library, its library row's marks.
+                val libId = streamed?.let { inLibrary[it.id] }
+                (state.trackId ?: libId)?.let { id ->
                     DislikeButton(container, id)
                     HeartButton(container, id)
+                }
+                if (streamed != null && libId == null) CatalogMarks(container, streamed)
+                // Not in the library yet: ↓ adds it and downloads it.
+                if (streamed != null) {
+                    val context = LocalContext.current
+                    val msg = stringResource(R.string.cat_downloading)
+                    when {
+                        streamed.id in inLibrary -> Icon(painterResource(R.drawable.ic_download_done), stringResource(R.string.cat_in_library), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
+                        streamed.downloadUrl != null -> IconButton(onClick = { downloadCatalog(container, listOf(streamed)) { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() } }) {
+                            Icon(painterResource(R.drawable.ic_download), stringResource(R.string.cat_download))
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

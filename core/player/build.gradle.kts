@@ -21,6 +21,8 @@ android {
 dependencies {
     api(libs.media3.session)
     implementation(libs.media3.exoplayer)
+    // Internet radio: some stations stream HLS.
+    implementation(libs.media3.exoplayer.hls)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.datastore.preferences)
