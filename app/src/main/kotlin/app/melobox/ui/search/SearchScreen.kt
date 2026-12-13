@@ -38,7 +38,8 @@ import app.melobox.ui.common.ListRow
 import app.melobox.ui.common.SmallCover
 import app.melobox.ui.common.TrackCover
 import app.melobox.ui.common.formatDuration
-import app.melobox.ui.common.toPlayItems
+import app.melobox.ui.common.LocalTrackMarks
+import app.melobox.ui.common.playFrom
 import app.melobox.ui.common.TrackMenu
 import app.melobox.ui.Navigator
 import app.melobox.data.db.TrackEntity
@@ -47,7 +48,9 @@ import app.melobox.data.db.TrackEntity
 fun SearchScreen(container: AppContainer, nav: Navigator) {
     var query by rememberSaveable { mutableStateOf("") }
     val dao = container.database.trackDao()
-    val results by remember(query) { dao.search(query) }.collectAsState(initial = emptyList())
+    val found by remember(query) { dao.search(query) }.collectAsState(initial = emptyList())
+    val hidden = LocalTrackMarks.current.hidden
+    val results = remember(found, hidden) { found.filter { it.id !in hidden } }
     val state by container.player.state.collectAsState()
     val favorites by remember { container.database.userDataDao().observeFavoriteIds() }.collectAsState(initial = emptyList())
     val favoriteSet = remember(favorites) { favorites.toHashSet() }
@@ -85,8 +88,9 @@ fun SearchScreen(container: AppContainer, nav: Navigator) {
                         leading = { TrackCover(t) },
                         trailing = formatDuration(t.durationMs),
                         favorite = t.id in favoriteSet,
+                        disliked = t.id in LocalTrackMarks.current.disliked,
                         onMore = { menuFor = t },
-                        onClick = { container.player.play(results.toPlayItems(), i) },
+                        onClick = { container.player.playFrom(results, i) },
                     )
                 }
             }

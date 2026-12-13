@@ -1,5 +1,11 @@
 package app.melobox.ui.common
 
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -59,6 +65,12 @@ data class TrackMarks(
     val cachedKeys: Set<String> = emptySet(),
     /** Downloaded, but the file is not there now (card removed): plays from the cloud. */
     val missing: Set<Long> = emptySet(),
+    /** Marked "Don't like": dimmed in lists. */
+    val disliked: Set<Long> = emptySet(),
+    /** The other copy of a track that is on the phone and in the cloud: left out of lists. */
+    val hidden: Set<Long> = emptySet(),
+    /** A shown track that has such a hidden copy, and where that copy is. */
+    val otherCopy: Map<Long, TrackSource> = emptyMap(),
 ) {
     fun isCached(t: TrackEntity) = t.source == TrackSource.CLOUD && t.cloudKey in cachedKeys
     fun isMissing(t: TrackEntity) = t.source == TrackSource.DOWNLOADED && t.id in missing
@@ -72,6 +84,16 @@ object MissingFiles {
     @Volatile var ids: Set<Long> = emptySet()
 }
 
+/** "Don't like" track ids for [playAll] / [playFrom]; kept in sync by MeloboxRoot. */
+object Dislikes {
+    @Volatile var ids: Set<Long> = emptySet()
+}
+
+/** Hidden copies of tracks that are both on the phone and in the cloud; kept in sync by MeloboxRoot. */
+object HiddenCopies {
+    @Volatile var ids: Set<Long> = emptySet()
+}
+
 val LocalTrackMarks = staticCompositionLocalOf { TrackMarks() }
 
 /** Library categories (single choice), shown as chips over albums and tracks. */
@@ -79,7 +101,8 @@ enum class LibraryFilter(val label: Int, val icon: Int?) {
     ALL(R.string.filter_all, null),
     ON_PHONE(R.string.filter_on_phone, R.drawable.ic_phone),
     DOWNLOADED(R.string.filter_downloaded, R.drawable.ic_download_done),
-    CLOUD_ONLY(R.string.filter_cloud_only, R.drawable.ic_cloud),
+    /** Everything in the bucket, streamed or downloaded (downloads stay cloud tracks). */
+    IN_CLOUD(R.string.filter_in_cloud, R.drawable.ic_cloud),
     /** Plays without network: files on the phone, downloads, and fully cached cloud tracks. */
     OFFLINE(R.string.filter_offline, R.drawable.ic_cloud_done);
 
@@ -87,8 +110,52 @@ enum class LibraryFilter(val label: Int, val icon: Int?) {
         ALL -> true
         ON_PHONE -> t.source != TrackSource.CLOUD && !marks.isMissing(t)
         DOWNLOADED -> t.source == TrackSource.DOWNLOADED
-        CLOUD_ONLY -> t.source == TrackSource.CLOUD
+        IN_CLOUD -> t.cloudKey != null
         OFFLINE -> (t.source != TrackSource.CLOUD && !marks.isMissing(t)) || marks.isCached(t)
+    }
+}
+
+/** How much of an album's cloud tracks is on the phone; null for an album with no cloud tracks. */
+sealed interface AlbumDownload {
+    data object InCloud : AlbumDownload
+    data class Partly(val downloaded: Int, val total: Int) : AlbumDownload
+    data object Downloaded : AlbumDownload
+}
+
+/** [AlbumDownload] for every album of [tracks], keyed by (album artist key, album key). */
+fun albumDownloads(tracks: List<TrackEntity>, hidden: Set<Long>): Map<Pair<String?, String?>, AlbumDownload> =
+    tracks.filter { it.cloudKey != null && it.id !in hidden }
+        .groupBy { it.albumArtistKey to it.albumKey }
+        .mapValues { (_, cloud) ->
+            val done = cloud.count { it.source == TrackSource.DOWNLOADED }
+            when (done) {
+                0 -> AlbumDownload.InCloud
+                cloud.size -> AlbumDownload.Downloaded
+                else -> AlbumDownload.Partly(done, cloud.size)
+            }
+        }
+
+/** The badge on an album cover: ✓ downloaded, "7/12" partly, a cloud when nothing is on the phone. */
+@Composable
+fun AlbumDownloadBadge(state: AlbumDownload?, modifier: Modifier = Modifier) {
+    when (state) {
+        null -> Unit
+        AlbumDownload.Downloaded -> Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = modifier) {
+            Icon(painterResource(R.drawable.ic_download_done), stringResource(R.string.album_downloaded), Modifier.padding(4.dp).size(16.dp))
+        }
+        is AlbumDownload.Partly -> Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = modifier) {
+            Row(Modifier.padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_download), null, Modifier.size(14.dp))
+                Text(
+                    "${state.downloaded}/${state.total}",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(start = 2.dp).semantics { contentDescription = "" },
+                )
+            }
+        }
+        AlbumDownload.InCloud -> Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.45f), contentColor = Color.White, modifier = modifier) {
+            Icon(painterResource(R.drawable.ic_cloud), stringResource(R.string.album_in_cloud), Modifier.padding(4.dp).size(16.dp))
+        }
     }
 }
 
@@ -103,7 +170,11 @@ fun whereLabel(t: TrackEntity, marks: TrackMarks): String = stringResource(
         t.source == TrackSource.CLOUD -> R.string.where_cloud
         else -> R.string.where_phone
     },
-)
+) + when (marks.otherCopy[t.id]) {
+    null -> ""
+    TrackSource.MEDIASTORE -> " · " + stringResource(R.string.where_also_phone)
+    else -> " · " + stringResource(R.string.where_also_cloud)
+}
 
 /** Download, cancel and remove, with a toast and (once, Android 13+) the notification permission. */
 class DownloadActions(
@@ -277,6 +348,12 @@ fun CollectionMenu(
                     SheetItem(R.drawable.ic_queue_next, stringResource(R.string.play_next)) {
                         if (container.player.playNextTracks(list) > 0) {
                             Toast.makeText(context, R.string.play_next_done, Toast.LENGTH_SHORT).show()
+                        }
+                        onDismiss()
+                    }
+                    SheetItem(R.drawable.ic_add_queue, stringResource(R.string.add_to_queue)) {
+                        if (container.player.addToQueueTracks(list) > 0) {
+                            Toast.makeText(context, R.string.add_to_queue_done, Toast.LENGTH_SHORT).show()
                         }
                         onDismiss()
                     }

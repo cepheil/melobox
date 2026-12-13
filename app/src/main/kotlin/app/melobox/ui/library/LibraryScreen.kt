@@ -1,5 +1,19 @@
 package app.melobox.ui.library
 
+import app.melobox.ui.common.albumDownloads
+import app.melobox.ui.common.AlbumDownloadBadge
+import app.melobox.ui.common.AlbumDownload
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import app.melobox.ui.player.QueueTab
+import app.melobox.data.db.TextMatch
 import app.melobox.ui.common.Wordmark
 import app.melobox.ui.DemoShots
 import androidx.compose.ui.Alignment
@@ -75,7 +89,7 @@ import app.melobox.ui.common.ListRow
 import app.melobox.ui.common.SmallCover
 import app.melobox.ui.common.TrackCover
 import app.melobox.ui.common.formatDuration
-import app.melobox.ui.common.toPlayItems
+import app.melobox.ui.common.playFrom
 import app.melobox.ui.common.TrackMenu
 import app.melobox.data.db.TrackEntity
 import androidx.compose.runtime.mutableStateOf
@@ -89,12 +103,19 @@ fun LibraryScreen(container: AppContainer, nav: Navigator, showTopActions: Boole
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { DemoShots.libraryTab.collect { t -> if (t != null) { tab = t; DemoShots.libraryTab.value = null } } }
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    // Search inside the open tab; the text stays while switching tabs.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val match = remember(query, searching) { TextMatch.of(if (searching) query else "") }
     val scanning by container.libraryRefresher.scanning.collectAsState()
 
     Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
         TopAppBar(
             title = { Wordmark() },
             actions = {
+                IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                    Icon(painterResource(R.drawable.ic_search), stringResource(R.string.find_in_library))
+                }
                 if (tab == 0 && appearance != null) {
                     val grid = appearance!!.albumsAsGrid
                     IconButton(onClick = { scope.launch { container.appearanceSettings.update { it.copy(albumsAsGrid = !grid) } } }) {
@@ -106,7 +127,6 @@ fun LibraryScreen(container: AppContainer, nav: Navigator, showTopActions: Boole
                 }
                 // Without the bottom bar its destinations move up here.
                 if (showTopActions) {
-                    IconButton(onClick = { nav.push(Route.Search) }) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.nav_search)) }
                     IconButton(onClick = { nav.push(Route.Downloads) }) { Icon(painterResource(R.drawable.ic_download), stringResource(R.string.nav_downloads)) }
                     IconButton(onClick = { nav.push(Route.Settings) }) { Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.nav_settings)) }
                 }
@@ -115,9 +135,17 @@ fun LibraryScreen(container: AppContainer, nav: Navigator, showTopActions: Boole
         )
         // Scrollable: labels keep their natural width on one line ("Исполнители" doesn't fit a quarter of the screen).
         PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            listOf(R.string.tab_albums, R.string.tab_tracks, R.string.tab_artists, R.string.tab_playlists).forEachIndexed { i, label ->
+            listOf(R.string.tab_albums, R.string.tab_tracks, R.string.tab_artists, R.string.tab_playlists, R.string.tab_queue).forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(label), maxLines = 1, softWrap = false) })
             }
+        }
+        if (searching) {
+            TabSearchField(
+                query = query,
+                onQuery = { query = it },
+                hint = stringResource(listOf(R.string.find_albums, R.string.find_tracks, R.string.find_artists, R.string.find_playlists, R.string.find_queue)[tab]),
+                onClose = { searching = false; query = "" },
+            )
         }
         if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (tab == 0 || tab == 1) {
@@ -128,7 +156,7 @@ fun LibraryScreen(container: AppContainer, nav: Navigator, showTopActions: Boole
             val counts = remember(all, marks, tab) {
                 all?.let { list ->
                     LibraryFilter.entries.associateWith { f ->
-                        val matching = list.filter { f.keep(it, marks) }
+                        val matching = list.filter { it.id !in marks.hidden && f.keep(it, marks) }
                         if (tab == 1) matching.size else matching.mapTo(HashSet()) { it.albumArtistKey to it.albumKey }.count { it.second != null }
                     }
                 }
@@ -142,32 +170,39 @@ fun LibraryScreen(container: AppContainer, nav: Navigator, showTopActions: Boole
             )
         }
         when (tab) {
-            0 -> AlbumsGrid(container, nav, asGrid = appearance?.albumsAsGrid ?: true, filter = filter)
-            1 -> TracksList(container, nav, filter)
-            2 -> ArtistsList(container, nav)
-            else -> PlaylistsTab(container, nav)
+            0 -> AlbumsGrid(container, nav, asGrid = appearance?.albumsAsGrid ?: true, filter = filter, match = match)
+            1 -> TracksList(container, nav, filter, match)
+            2 -> ArtistsList(container, nav, match)
+            3 -> PlaylistsTab(container, nav, match)
+            else -> QueueTab(container, match)
         }
     }
 }
 
 @Composable
-private fun AlbumsGrid(container: AppContainer, nav: Navigator, asGrid: Boolean, filter: LibraryFilter) {
+private fun AlbumsGrid(container: AppContainer, nav: Navigator, asGrid: Boolean, filter: LibraryFilter, match: TextMatch) {
     val albums by remember { container.database.trackDao().observeAlbums() }.collectAsState(initial = null)
     val tracks by remember { container.database.trackDao().observeAll() }.collectAsState(initial = null)
     val marks = LocalTrackMarks.current
     // An album is in a category when at least one of its tracks is.
     val allowed = remember(tracks, filter, marks) {
         if (filter == LibraryFilter.ALL) null
-        else tracks?.filter { filter.keep(it, marks) }?.mapTo(HashSet()) { it.albumArtistKey to it.albumKey }
+        else tracks?.filter { it.id !in marks.hidden && filter.keep(it, marks) }?.mapTo(HashSet()) { it.albumArtistKey to it.albumKey }
     }
     val all = albums ?: return
     if (all.isEmpty()) return EmptyState(stringResource(R.string.library_empty))
     if (filter != LibraryFilter.ALL && allowed == null) return
-    val list = remember(all, allowed) { if (allowed == null) all else all.filter { (it.albumArtistKey to it.albumKey) in allowed } }
-    if (list.isEmpty()) return EmptyState(stringResource(R.string.filter_empty))
+    val duplicates by container.duplicates.collectAsState()
+    val list = remember(all, allowed, match, duplicates, tracks) {
+        val hiddenPerAlbum = duplicates.hiddenPerAlbum(tracks.orEmpty())
+        all.filter { (allowed == null || (it.albumArtistKey to it.albumKey) in allowed) && match.matches(it.album, it.albumArtist) }
+            .map { a -> hiddenPerAlbum[a.albumArtistKey to a.albumKey]?.let { a.copy(trackCount = a.trackCount - it) } ?: a }
+    }
+    if (list.isEmpty()) return EmptyState(stringResource(if (match.isEmpty) R.string.filter_empty else R.string.nothing_found))
+    val downloads = remember(tracks, marks) { albumDownloads(tracks.orEmpty(), marks.hidden) }
     val open = { a: AlbumRow -> nav.push(Route.Album(a.albumArtistKey, a.albumKey)) }
     if (asGrid) {
-        AlbumGrid(list, showArtist = true, onClick = open)
+        AlbumGrid(list, showArtist = true, downloads = downloads, onClick = open)
     } else {
         LazyColumn(contentPadding = listPadding(top = 8.dp, bottom = 8.dp)) {
             items(list, key = { "${it.albumArtistKey}\u0000${it.albumKey}" }) { a ->
@@ -176,6 +211,7 @@ private fun AlbumsGrid(container: AppContainer, nav: Navigator, asGrid: Boolean,
                     subtitle = listOfNotNull(displayArtist(a.albumArtist) ?: stringResource(R.string.unknown_artist), a.year?.toString()).joinToString(" · "),
                     leading = { Cover(a.albumKey + a.albumArtistKey, a.album, Modifier.size(56.dp), RoundedCornerShape(8.dp), fontSize = 16, artUri = a.coverUri) },
                     trailing = pluralStringResource(R.plurals.tracks, a.trackCount, a.trackCount),
+                    end = downloads[a.albumArtistKey to a.albumKey]?.let { d -> { AlbumDownloadBadge(d, Modifier.padding(end = 12.dp)) } },
                     onClick = { open(a) },
                 )
             }
@@ -184,7 +220,7 @@ private fun AlbumsGrid(container: AppContainer, nav: Navigator, asGrid: Boolean,
 }
 
 @Composable
-fun AlbumGrid(albums: List<AlbumRow>, showArtist: Boolean, onClick: (AlbumRow) -> Unit) {
+fun AlbumGrid(albums: List<AlbumRow>, showArtist: Boolean, downloads: Map<Pair<String?, String?>, AlbumDownload> = emptyMap(), onClick: (AlbumRow) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 150.dp),
         contentPadding = listPadding(top = 16.dp, bottom = 16.dp, horizontal = 16.dp),
@@ -193,7 +229,10 @@ fun AlbumGrid(albums: List<AlbumRow>, showArtist: Boolean, onClick: (AlbumRow) -
     ) {
         items(albums, key = { "${it.albumArtistKey}\u0000${it.albumKey}" }) { album ->
             Column(Modifier.clickable { onClick(album) }) {
-                Cover(album.albumKey + album.albumArtistKey, album.album, Modifier.fillMaxWidth(), artUri = album.coverUri)
+                Box {
+                    Cover(album.albumKey + album.albumArtistKey, album.album, Modifier.fillMaxWidth(), artUri = album.coverUri)
+                    AlbumDownloadBadge(downloads[album.albumArtistKey to album.albumKey], Modifier.align(Alignment.TopEnd).padding(8.dp))
+                }
                 Text(
                     album.album,
                     style = MaterialTheme.typography.titleSmall,
@@ -219,7 +258,7 @@ fun AlbumGrid(albums: List<AlbumRow>, showArtist: Boolean, onClick: (AlbumRow) -
 }
 
 @Composable
-private fun TracksList(container: AppContainer, nav: Navigator, filter: LibraryFilter) {
+private fun TracksList(container: AppContainer, nav: Navigator, filter: LibraryFilter, match: TextMatch) {
     val tracks by remember { container.database.trackDao().observeAll() }.collectAsState(initial = null)
     val favorites by remember { container.database.userDataDao().observeFavoriteIds() }.collectAsState(initial = emptyList())
     val favoriteSet = remember(favorites) { favorites.toHashSet() }
@@ -231,8 +270,10 @@ private fun TracksList(container: AppContainer, nav: Navigator, filter: LibraryF
     val all = tracks ?: return
     if (all.isEmpty()) return EmptyState(stringResource(R.string.library_empty))
     val marks = LocalTrackMarks.current
-    val list = remember(all, sort, reverse, filter, marks) { sort.sort(all.filter { filter.keep(it, marks) }, reverse) }
-    if (list.isEmpty()) return EmptyState(stringResource(R.string.filter_empty))
+    val list = remember(all, sort, reverse, filter, marks, match) {
+        sort.sort(all.filter { it.id !in marks.hidden && filter.keep(it, marks) && match.matches(it.title, it.artist, it.album) }, reverse)
+    }
+    if (list.isEmpty()) return EmptyState(stringResource(if (match.isEmpty) R.string.filter_empty else R.string.nothing_found))
     val listState = rememberLazyListState()
     LaunchedEffect(sort, reverse, filter) { listState.scrollToItem(0) }
     LazyColumn(state = listState, contentPadding = listPadding(top = 0.dp, bottom = 8.dp)) {
@@ -244,8 +285,9 @@ private fun TracksList(container: AppContainer, nav: Navigator, filter: LibraryF
                 leading = { TrackCover(t) },
                 trailing = formatDuration(t.durationMs),
                 favorite = t.id in favoriteSet,
+                disliked = t.id in marks.disliked,
                 onMore = { menuFor = t },
-                onClick = { container.player.play(list.toPlayItems(), i) },
+                onClick = { container.player.playFrom(list, i) },
             )
         }
     }
@@ -343,10 +385,17 @@ private fun TrackSortChip(sort: TrackSort, reverse: Boolean, onChange: (TrackSor
 }
 
 @Composable
-private fun ArtistsList(container: AppContainer, nav: Navigator) {
+private fun ArtistsList(container: AppContainer, nav: Navigator, match: TextMatch) {
     val artists by remember { container.database.trackDao().observeArtists() }.collectAsState(initial = null)
-    val list = artists ?: return
-    if (list.isEmpty()) return EmptyState(stringResource(R.string.library_empty))
+    val all = artists ?: return
+    if (all.isEmpty()) return EmptyState(stringResource(R.string.library_empty))
+    val tracks by remember { container.database.trackDao().observeAll() }.collectAsState(initial = emptyList())
+    val duplicates by container.duplicates.collectAsState()
+    val list = remember(all, match, duplicates, tracks) {
+        val hiddenPerArtist = if (duplicates.isEmpty) emptyMap() else tracks.filter { it.id in duplicates.hidden }.groupingBy { it.albumArtistKey }.eachCount()
+        all.filter { match.matches(it.name) }.map { a -> hiddenPerArtist[a.key]?.let { a.copy(trackCount = a.trackCount - it) } ?: a }
+    }
+    if (list.isEmpty()) return EmptyState(stringResource(R.string.nothing_found))
     LazyColumn(contentPadding = listPadding(top = 8.dp, bottom = 8.dp)) {
         items(list, key = { it.key }) { a ->
             ListRow(
@@ -358,4 +407,32 @@ private fun ArtistsList(container: AppContainer, nav: Navigator) {
             )
         }
     }
+}
+
+/** The search field under the tabs: filters the open tab as you type. */
+@Composable
+private fun TabSearchField(query: String, onQuery: (String) -> Unit, hint: String, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    TextField(
+        value = query,
+        onValueChange = onQuery,
+        // One line at any system font size: a long hint ends in "…", typed text scrolls sideways.
+        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+        trailingIcon = {
+            IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.cd_close_search)) }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus),
+    )
 }

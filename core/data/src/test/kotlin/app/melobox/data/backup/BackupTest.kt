@@ -23,8 +23,36 @@ class BackupTest {
             eqPresets = listOf(PresetBackup("Наушники", -2f, listOf(3f, 2f, 1f, 0f, -1f, 0f, 1f, 2f, 2f, 1f))),
             exportedAt = 5,
             appVersion = "0.1.0",
+            dislikes = listOf(FavoriteRef(TrackRef("Кукушка", "Кино", null, 400_000), 77)),
         )
         assertEquals(b, BackupCodec.decode(BackupCodec.encode(b)))
+    }
+
+    @Test
+    fun backupsFromBeforeDontLikeStillRead() {
+        val old = """{"format":"melobox-backup","version":1,"favorites":[],"playlists":[],"eqPresets":[]}"""
+        assertEquals(emptyList<FavoriteRef>(), BackupCodec.decode(old).dislikes)
+    }
+
+    @Test
+    fun dontLikeIsRestoredButNeverOverridesALike() = runTest {
+        val a = inMemoryDatabase()
+        a.trackDao().upsert(listOf("One", "Two").map { track(it, artist = "Band", album = "LP") })
+        val ida = a.trackDao().observeAll().first().associate { it.title to it.id }
+        a.userDataDao().setDisliked(ida.getValue("One"), true, now = 10)
+        a.userDataDao().setDisliked(ida.getValue("Two"), true, now = 20)
+        val file = BackupCodec.encode(LibraryBackup(a).export(emptyList(), "test", now = 100))
+        a.close()
+
+        val b = inMemoryDatabase()
+        b.trackDao().upsert(listOf("One", "Two").map { track(it, artist = "Band", album = "LP") })
+        val idb = b.trackDao().observeAll().first().associate { it.title to it.id }
+        b.userDataDao().setFavorite(idb.getValue("Two"), true, now = 5)
+        LibraryBackup(b).import(BackupCodec.decode(file), now = 200)
+
+        assertEquals(listOf("One"), b.userDataDao().observeDislikes().first().map { it.title })
+        assertEquals(listOf("Two"), b.userDataDao().observeFavorites().first().map { it.title })
+        b.close()
     }
 
     @Test

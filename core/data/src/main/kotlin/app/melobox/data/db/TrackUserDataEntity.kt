@@ -28,4 +28,11 @@ data class TrackUserDataEntity(
     val favorite: Boolean = false,
     /** Epoch milliseconds when [favorite] last changed; orders the Favorites list. */
     @ColumnInfo(name = "favorite_changed_at") val favoriteChangedAt: Long,
+    /**
+     * "Don't like": left out of shuffle and "play all" (a track played directly still plays).
+     * Never true together with [favorite]: marking one clears the other. Added in v5.
+     */
+    @ColumnInfo(defaultValue = "0") val disliked: Boolean = false,
+    /** Epoch milliseconds when [disliked] last changed; orders the "Don't like" list. */
+    @ColumnInfo(name = "disliked_changed_at", defaultValue = "0") val dislikedChangedAt: Long = 0,
 )

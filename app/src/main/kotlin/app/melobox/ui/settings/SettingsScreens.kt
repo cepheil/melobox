@@ -1,5 +1,9 @@
 package app.melobox.ui.settings
 
+import app.melobox.data.DuplicatePreference
+import android.widget.Toast
+import app.melobox.ui.common.openLink
+import app.melobox.update.UpdateChecker
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +114,7 @@ fun SettingsScreen(container: AppContainer, onOpenFolders: () -> Unit, onOpenSou
                     onClick = if (scanning) null else refresher::rescan,
                 )
             }
+            item { DuplicateRows(container) }
             item { GroupTitle(stringResource(R.string.settings_playback)) }
             item {
                 SettingsRow(R.drawable.ic_equalizer, stringResource(R.string.sound_title), stringResource(R.string.sound_sub), onOpenSound)
@@ -132,7 +137,12 @@ fun SettingsScreen(container: AppContainer, onOpenFolders: () -> Unit, onOpenSou
                 item { SettingsRow(R.drawable.ic_heart, stringResource(R.string.support_title), stringResource(R.string.support_row_sub), onOpenSupport) }
             }
             item { SettingsRow(R.drawable.ic_share, stringResource(R.string.share_app), stringResource(R.string.share_app_sub), { context.shareApp() }) }
-            item { SettingsRow(R.drawable.ic_library, stringResource(R.string.app_name), stringResource(R.string.version, version), null) }
+            val updates = container.updates
+            if (updates == null) {
+                item { SettingsRow(R.drawable.ic_library, stringResource(R.string.app_name), stringResource(R.string.version, version), null) }
+            } else {
+                item { UpdateRows(container, updates, version) }
+            }
         }
     }
 }
@@ -256,4 +266,61 @@ private fun skippedText(r: SyncResult): String? {
         }
     }
     return if (parts.isEmpty()) null else stringResource(R.string.skipped_summary, parts.joinToString(", "))
+}
+
+/** Full build: the version with "x.y.z available", tap to check now; and the daily check switch. */
+@Composable
+private fun UpdateRows(container: AppContainer, updates: UpdateChecker, version: String) {
+    val context = LocalContext.current
+    val newer by updates.newerRelease.collectAsState()
+    val enabled by updates.enabled.collectAsState(initial = true)
+    val latest = stringResource(R.string.update_latest)
+    val failed = stringResource(R.string.update_failed)
+    SettingsRow(
+        R.drawable.ic_library,
+        stringResource(R.string.app_name),
+        newer?.let { stringResource(R.string.update_version_new, version, it.version) } ?: stringResource(R.string.update_version_tap, version),
+        onClick = {
+            container.appScope.launch {
+                try {
+                    val r = updates.check()
+                    if (r != null) context.openLink(r.pageUrl) else Toast.makeText(context, latest, Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        },
+    )
+    val toggle = { container.appScope.launch { updates.setEnabled(!enabled) }; Unit }
+    SettingsRow(
+        R.drawable.ic_refresh,
+        stringResource(R.string.update_check),
+        stringResource(R.string.update_check_sub),
+        onClick = toggle,
+        trailing = { Switch(checked = enabled, onCheckedChange = { toggle() }) },
+    )
+}
+
+/** Same track on the phone and in the cloud: listed once or twice, and which copy plays. */
+@Composable
+private fun DuplicateRows(container: AppContainer) {
+    val setting by remember { container.librarySettings.duplicates }.collectAsState(initial = null)
+    val (merge, prefer) = setting ?: return
+    val toggle = { container.appScope.launch { container.librarySettings.setDuplicates(!merge, prefer) }; Unit }
+    SettingsRow(
+        R.drawable.ic_layers,
+        stringResource(R.string.dup_title),
+        stringResource(if (merge) R.string.dup_merged else R.string.dup_separate),
+        onClick = toggle,
+        trailing = { Switch(checked = merge, onCheckedChange = { toggle() }) },
+    )
+    if (merge) {
+        val next = if (prefer == DuplicatePreference.PHONE) DuplicatePreference.CLOUD else DuplicatePreference.PHONE
+        SettingsRow(
+            R.drawable.ic_phone,
+            stringResource(R.string.dup_prefer),
+            stringResource(if (prefer == DuplicatePreference.PHONE) R.string.dup_prefer_phone else R.string.dup_prefer_cloud),
+            onClick = { container.appScope.launch { container.librarySettings.setDuplicates(true, next) } },
+        )
+    }
 }

@@ -1,5 +1,8 @@
 package app.melobox.ui.player
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.platform.LocalContext
+import app.melobox.ui.common.setDontLike
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.basicMarquee
@@ -127,9 +130,13 @@ fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit, onMenu: (Long) -> U
     if (!state.hasTrack) return
     val position = rememberPosition(player, state)
     Surface(
-        // Over glass the card stays faintly tinted so it still reads as a card.
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (translucent) 0.52f else 1f),
+        // A card of its own over any list (the queue tab looked like it ran on into it): a denser
+        // tint over glass, a hairline outline, and a soft shadow where there is no glass (a shadow
+        // under a see-through card would only muddy it).
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (translucent) 0.78f else 1f),
         shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (translucent) 0.9f else 0.6f)),
+        shadowElevation = if (translucent) 0.dp else 3.dp,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Column {
@@ -182,6 +189,20 @@ private fun HeartButton(container: AppContainer, trackId: Long) {
             stringResource(if (liked) R.string.remove_from_favorites else R.string.add_to_favorites),
             tint = if (liked) HeartRed else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun DislikeButton(container: AppContainer, trackId: Long) {
+    val disliked by remember(trackId) { container.database.userDataDao().observeIsDisliked(trackId) }.collectAsState(initial = false)
+    val context = LocalContext.current
+    IconButton(onClick = { setDontLike(container, trackId, !disliked, context) }, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_heart_broken),
+            stringResource(if (disliked) R.string.dont_like_remove else R.string.dont_like),
+            tint = if (disliked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(24.dp),
         )
     }
 }
@@ -290,7 +311,10 @@ fun PlayerScreen(container: AppContainer, nav: Navigator, onClose: () -> Unit, o
                         )
                     }
                 }
-                state.trackId?.let { id -> HeartButton(container, id) }
+                state.trackId?.let { id ->
+                    DislikeButton(container, id)
+                    HeartButton(container, id)
+                }
             }
             Spacer(Modifier.height(16.dp))
             val duration = state.durationMs.coerceAtLeast(1)

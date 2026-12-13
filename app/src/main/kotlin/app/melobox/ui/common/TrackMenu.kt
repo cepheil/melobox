@@ -69,6 +69,7 @@ fun TrackMenu(
     var choosingPlaylist by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     val isFavorite by remember(track.id) { db.userDataDao().observeIsFavorite(track.id) }.collectAsState(initial = false)
+    val isDisliked by remember(track.id) { db.userDataDao().observeIsDisliked(track.id) }.collectAsState(initial = false)
     val playlists by remember { db.playlistDao().observePlaylists() }.collectAsState(initial = emptyList())
     val addedMessage = stringResource(R.string.added_to_playlist)
     val marks = LocalTrackMarks.current
@@ -130,6 +131,12 @@ fun TrackMenu(
                         }
                         onDismiss()
                     }
+                    MenuItem(R.drawable.ic_add_queue, stringResource(R.string.add_to_queue)) {
+                        if (container.player.addToQueueTracks(listOf(track)) > 0) {
+                            Toast.makeText(context, R.string.add_to_queue_done, Toast.LENGTH_SHORT).show()
+                        }
+                        onDismiss()
+                    }
                 }
                 MenuItem(
                     if (isFavorite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
@@ -137,6 +144,10 @@ fun TrackMenu(
                     tint = if (isFavorite) HeartRed else null,
                 ) {
                     scope.launch { db.userDataDao().setFavorite(track.id, !isFavorite, System.currentTimeMillis()) }
+                    onDismiss()
+                }
+                MenuItem(R.drawable.ic_heart_broken, stringResource(if (isDisliked) R.string.dont_like_remove else R.string.dont_like)) {
+                    setDontLike(container, track.id, !isDisliked, context)
                     onDismiss()
                 }
                 MenuItem(R.drawable.ic_playlist_add, stringResource(R.string.add_to_playlist)) { choosingPlaylist = true }
@@ -232,4 +243,16 @@ fun TrackMenuById(container: AppContainer, nav: Navigator, trackId: Long, onDism
         value = container.database.trackDao().get(trackId)
     }
     track?.let { TrackMenu(container, nav, it, playlist = null, onDismiss = onDismiss) }
+}
+
+/**
+ * Marks or unmarks "Don't like" (taking back a like). Marking the track that plays skips to the
+ * next one at once.
+ */
+fun setDontLike(container: AppContainer, trackId: Long, disliked: Boolean, context: android.content.Context) {
+    container.appScope.launch {
+        container.database.userDataDao().setDisliked(trackId, disliked, System.currentTimeMillis())
+        if (disliked && container.player.state.value.trackId == trackId) container.player.next()
+        Toast.makeText(context, if (disliked) R.string.dont_like_done else R.string.dont_like_removed, Toast.LENGTH_SHORT).show()
+    }
 }

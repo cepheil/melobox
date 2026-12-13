@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -136,6 +137,41 @@ class MigrationTest {
             dao.deleteDone(listOf(9))
             dao.insert(listOf(DownloadTaskEntity(9, DownloadState.QUEUED, addedAt = 7, quality = 160)))
             assertEquals(160, dao.nextQueued()!!.quality)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun v4ToV5AddsDontLikeAndKeepsFavoritesAndPlaylists() = runTest {
+        helper.createDatabase(name, 4).apply {
+            execSQL(
+                "INSERT INTO track (id, source, media_store_id, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (7, 'MEDIASTORE', 100, 'Кукушка', 400000, 0, 0, 1, 'кукушка'), " +
+                    "(8, 'MEDIASTORE', 101, 'Звезда', 300000, 0, 0, 1, 'звезда')",
+            )
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at) VALUES (7, 1, 123)")
+            execSQL("INSERT INTO playlist (id, name, created_at, updated_at) VALUES (1, 'Road', 0, 0)")
+            execSQL("INSERT INTO playlist_entry (playlist_id, track_id, position) VALUES (1, 7, 0)")
+            close()
+        }
+
+        // Validates the migrated schema against the exported 5.json.
+        helper.runMigrationsAndValidate(name, 5, true, Migrations.MIGRATION_4_5).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.userDataDao()
+            val kukushka = dao.get(7)!!
+            assertTrue(kukushka.favorite)
+            assertEquals(123, kukushka.favoriteChangedAt)
+            assertFalse(kukushka.disliked)
+            assertEquals(listOf(7L), db.playlistDao().getTrackIds(1))
+            dao.setDisliked(8, true, now = 5)
+            assertEquals(listOf("Звезда"), dao.observeDislikes().first().map { it.title })
         } finally {
             db.close()
         }

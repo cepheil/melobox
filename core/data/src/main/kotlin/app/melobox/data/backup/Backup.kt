@@ -37,6 +37,8 @@ data class Backup(
     val eqPresets: List<PresetBackup>,
     val exportedAt: Long = 0,
     val appVersion: String = "",
+    /** "Don't like" marks (since 0.2.0); [FavoriteRef.likedAt] holds when the mark was set. */
+    val dislikes: List<FavoriteRef> = emptyList(),
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -52,6 +54,7 @@ object BackupCodec {
         put("exportedAt", b.exportedAt)
         put("app", b.appVersion)
         put("favorites", JSONArray(b.favorites.map { JSONObject().put("track", ref(it.track)).put("likedAt", it.likedAt) }))
+        put("dislikes", JSONArray(b.dislikes.map { JSONObject().put("track", ref(it.track)).put("at", it.likedAt) }))
         put(
             "playlists",
             JSONArray(
@@ -95,6 +98,9 @@ object BackupCodec {
             },
             exportedAt = o.optLong("exportedAt"),
             appVersion = o.optString("app"),
+            dislikes = o.optJSONArray("dislikes").objects().mapNotNull { f ->
+                f.optJSONObject("track")?.let(::readRef)?.let { FavoriteRef(it, f.optLong("at")) }
+            },
         )
     }
 

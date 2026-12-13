@@ -71,4 +71,31 @@ class UserDataDaoTest {
         tracks.delete(listOf(a))
         assertNull(dao.get(a))
     }
+
+    @Test
+    fun dislikeAndFavoriteExcludeEachOther() = runTest {
+        val a = ids.getValue("A")
+        dao.setFavorite(a, true, now = 1)
+        dao.setDisliked(a, true, now = 2)
+        assertFalse(dao.observeIsFavorite(a).first())
+        assertTrue(dao.observeIsDisliked(a).first())
+        assertEquals(0, dao.observeFavoriteCount().first())
+
+        dao.setFavorite(a, true, now = 3)
+        assertTrue(dao.observeIsFavorite(a).first())
+        assertFalse(dao.observeIsDisliked(a).first())
+
+        // Taking a mark back leaves the other one alone.
+        dao.setDisliked(a, false, now = 4)
+        assertTrue(dao.observeIsFavorite(a).first())
+    }
+
+    @Test
+    fun dislikesAreNewestFirstAndCounted() = runTest {
+        dao.setDisliked(ids.getValue("B"), true, now = 1)
+        dao.setDisliked(ids.getValue("C"), true, now = 2)
+        assertEquals(listOf("C", "B"), dao.observeDislikes().first().map { it.title })
+        assertEquals(setOf(ids.getValue("B"), ids.getValue("C")), dao.observeDislikedIds().first().toSet())
+        assertEquals(2, dao.observeDislikeCount().first())
+    }
 }

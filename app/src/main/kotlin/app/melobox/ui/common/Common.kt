@@ -99,20 +99,41 @@ fun unavailableReason(t: TrackEntity): String? = when {
 }
 
 /**
- * Plays [tracks] starting at [index], leaving out tracks that are gone; the clicked track keeps
- * its place even when gone tracks come before it. [index] -1 starts at a random playable track.
+ * "Play" and "Shuffle": every track that can play, without gone ones and without "Don't like"
+ * ones. Shuffle starts at a random track. Returns false when nothing is left to play.
  */
-fun PlayerConnection.playTracks(tracks: List<TrackEntity>, index: Int = 0, shuffle: Boolean = false, albumInOrder: Boolean = false) {
-    val playable = tracks.filter { it.available }
-    if (playable.isEmpty()) return
-    val start = if (index < 0) playable.indices.random() else tracks.getOrNull(index)?.let(playable::indexOf)?.takeIf { it >= 0 } ?: 0
-    play(playable.toPlayItems(), start, shuffle = shuffle, albumInOrder = albumInOrder)
+fun PlayerConnection.playAll(tracks: List<TrackEntity>, shuffle: Boolean = false, albumInOrder: Boolean = false): Boolean {
+    val playable = tracks.filter { it.available && it.id !in Dislikes.ids && it.id !in HiddenCopies.ids }
+    if (playable.isEmpty()) return false
+    play(playable.toPlayItems(), if (shuffle) playable.indices.random() else 0, shuffle = shuffle, albumInOrder = albumInOrder)
+    return true
+}
+
+/**
+ * A tapped track: it plays even when marked "Don't like", and the rest of [tracks] follows
+ * without gone and "Don't like" ones.
+ */
+fun PlayerConnection.playFrom(tracks: List<TrackEntity>, index: Int, albumInOrder: Boolean = false) {
+    val tapped = tracks.getOrNull(index) ?: return
+    val playable = tracks.filter { it.available && it.id !in HiddenCopies.ids && (it === tapped || it.id !in Dislikes.ids) }
+    val start = playable.indexOf(tapped).takeIf { it >= 0 } ?: return
+    play(playable.toPlayItems(), start, albumInOrder = albumInOrder)
 }
 
 /** "Play next" for a track or a whole album/playlist; gone tracks are left out. Returns how many. */
 fun PlayerConnection.playNextTracks(tracks: List<TrackEntity>): Int {
     val items = tracks.filter { it.available }.toPlayItems()
     playNext(items)
+    return items.size
+}
+
+/**
+ * "Add to queue" for a track, album, artist or playlist; gone tracks are left out, "Don't like"
+ * ones stay (the user picked them). Returns how many.
+ */
+fun PlayerConnection.addToQueueTracks(tracks: List<TrackEntity>): Int {
+    val items = tracks.filter { it.available }.toPlayItems()
+    addToQueue(items)
     return items.size
 }
 
@@ -125,6 +146,8 @@ fun List<TrackEntity>.toPlayItems(): List<PlayItem> = mapNotNull { t ->
     PlayItem(t.id, uri, t.title, t.artist, t.album, art)
 }
 
+private const val DISLIKED_ALPHA = 0.45f
+
 /** A two-line list row with optional leading content and trailing text. */
 @Composable
 fun ListRow(
@@ -136,6 +159,8 @@ fun ListRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
     favorite: Boolean = false,
+    /** Marked "Don't like": title and leading content dimmed, a broken heart instead of a heart. */
+    disliked: Boolean = false,
     onMore: (() -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     /** A track whose file is gone: greyed out, with the reason as [subtitle]. */
@@ -148,8 +173,8 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        leading?.invoke()
-        Column(Modifier.weight(1f)) {
+        Box(Modifier.alpha(if (disliked) DISLIKED_ALPHA else 1f)) { leading?.invoke() }
+        Column(Modifier.weight(1f).alpha(if (disliked) DISLIKED_ALPHA else 1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -170,6 +195,8 @@ fun ListRow(
         }
         if (favorite) {
             Icon(painterResource(R.drawable.ic_heart), stringResource(R.string.favorites), Modifier.size(16.dp), tint = HeartRed)
+        } else if (disliked) {
+            Icon(painterResource(R.drawable.ic_heart_broken), stringResource(R.string.dont_like), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (trailing != null) {
             Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

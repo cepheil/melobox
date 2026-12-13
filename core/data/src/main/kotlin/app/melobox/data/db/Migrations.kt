@@ -37,5 +37,13 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /** v5: "Don't like" next to Favorites. */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `track_user_data` ADD COLUMN `disliked` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `track_user_data` ADD COLUMN `disliked_changed_at` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 }

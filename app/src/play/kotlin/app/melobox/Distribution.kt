@@ -15,4 +15,7 @@ object Distribution {
 
     /** Donation links: none in the Play build (Play forbids links to outside payments). */
     val support: SupportLinks? = null
+
+    /** No update check of its own: Google Play updates this build. */
+    val updateRepo: String? = null
 }

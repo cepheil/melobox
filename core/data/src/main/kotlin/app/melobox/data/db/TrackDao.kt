@@ -81,8 +81,19 @@ abstract class TrackDao {
     @Query("UPDATE track SET local_uri = :localUri WHERE id = :id AND source = 'DOWNLOADED'")
     abstract suspend fun setLocalUri(id: Long, localUri: String)
 
-    /** Everything on an artist's albums (the artist screen groups by album artist). */
-    @Query("SELECT * FROM track WHERE available AND album_artist_key = :artistKey")
+    /**
+     * Everything on an artist's albums (the artist screen groups by album artist), in listening
+     * order: albums from the oldest (no year: last), each in disc and track order.
+     */
+    @Query(
+        """
+        SELECT * FROM track t
+        WHERE available AND album_artist_key = :artistKey
+        ORDER BY COALESCE((SELECT MAX(year) FROM track a
+                           WHERE a.available AND a.album_artist_key = t.album_artist_key AND a.album_key IS t.album_key), 99999),
+                 album_key, COALESCE(disc_number, 1), COALESCE(track_number, 2147483647), title_key
+        """,
+    )
     abstract suspend fun getByAlbumArtist(artistKey: String): List<TrackEntity>
 
     @Query("UPDATE track SET available = 0 WHERE source = :source")

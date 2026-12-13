@@ -23,6 +23,9 @@ object Distribution {
             SupportLinks.Wallet("ETH · USDC", "Ethereum (ERC-20)", "0x51a29cf4dde7ea247efc8ebae2612a5af6c61ec0", uriScheme = "ethereum"),
             SupportLinks.Wallet("BTC", "Bitcoin", "1ucBM4F24Rxr8BQGLjVq4U8xumbwqnVPb", uriScheme = "bitcoin"),
         ),
-        githubUrl = null,
+        githubUrl = "https://github.com/cepheil/melobox",
     )
+
+    /** GitHub repository whose releases the app checks for updates (Settings → App). */
+    val updateRepo: String? = "cepheil/melobox"
 }

@@ -29,7 +29,10 @@ class LibraryBackup(private val db: MeloboxDatabase) {
         val playlists = db.playlistDao().getAll().map { p ->
             PlaylistBackup(p.name, p.createdAt, db.playlistDao().getTrackIds(p.id).mapNotNull { tracks[it] }.map(TrackRef::of))
         }
-        Backup(favorites, playlists, eqPresets, exportedAt = now, appVersion = appVersion)
+        val dislikes = db.userDataDao().getDislikes().mapNotNull { u ->
+            tracks[u.trackId]?.let { FavoriteRef(TrackRef.of(it), u.dislikedChangedAt) }
+        }
+        Backup(favorites, playlists, eqPresets, exportedAt = now, appVersion = appVersion, dislikes = dislikes)
     }
 
     /**
@@ -47,6 +50,12 @@ class LibraryBackup(private val db: MeloboxDatabase) {
                 val t = matcher.find(f.track) ?: continue
                 db.userDataDao().setFavorite(t.id, true, f.likedAt.takeIf { it > 0 } ?: now)
                 favoritesFound++
+            }
+            // A track liked in the library stays liked: the backup's "Don't like" doesn't override it.
+            for (d in backup.dislikes) {
+                val t = matcher.find(d.track) ?: continue
+                if (db.userDataDao().get(t.id)?.favorite == true) continue
+                db.userDataDao().setDisliked(t.id, true, d.likedAt.takeIf { it > 0 } ?: now)
             }
 
             val existing = db.playlistDao().getAll()

@@ -32,6 +32,20 @@ data class PlayItem(
 
 enum class RepeatMode { OFF, ALL, ONE }
 
+/** One queue row: the player's item [index] (stable until the queue changes) and what it plays. */
+data class QueueEntry(val index: Int, val item: PlayItem)
+
+/**
+ * The queue in play order (shuffle applied): what already played, the current track, what comes
+ * next. With [shuffled] the play order is not the stored order, so rows can't be dragged.
+ */
+data class PlayQueue(
+    val played: List<QueueEntry> = emptyList(),
+    val current: QueueEntry? = null,
+    val upcoming: List<QueueEntry> = emptyList(),
+    val shuffled: Boolean = false,
+)
+
 data class PlayerUiState(
     val connected: Boolean = false,
     val trackId: Long? = null,
@@ -76,8 +90,16 @@ class PlayerConnection(context: Context) {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    private val _queue = MutableStateFlow(PlayQueue())
+    val queue: StateFlow<PlayQueue> = _queue.asStateFlow()
+
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = publish(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            publish(player)
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
+                publishQueue(player)
+            }
+        }
     }
 
     fun connect() {
@@ -91,6 +113,7 @@ class PlayerConnection(context: Context) {
                     if (this@PlayerConnection.controller === controller) {
                         this@PlayerConnection.controller = null
                         _state.value = PlayerUiState()
+                        _queue.value = PlayQueue()
                     }
                 }
             })
@@ -101,6 +124,7 @@ class PlayerConnection(context: Context) {
             controller = c
             c.addListener(listener)
             publish(c)
+            publishQueue(c)
             pending.forEach { it(c) }
             pending.clear()
         }, ContextCompat.getMainExecutor(appContext))
@@ -118,6 +142,7 @@ class PlayerConnection(context: Context) {
         controller = null
         pending.clear()
         _state.value = PlayerUiState()
+        _queue.value = PlayQueue()
     }
 
     /** Current position; read on demand because it changes continuously. */
@@ -146,6 +171,18 @@ class PlayerConnection(context: Context) {
             c.play()
         } else {
             c.addMediaItems(c.currentMediaItemIndex + 1, items.map { toMediaItem(it, albumInOrder = false) })
+        }
+    }
+
+    /** Adds [items] to the end of the queue; with an empty queue simply plays them. */
+    fun addToQueue(items: List<PlayItem>) = withController { c ->
+        if (items.isEmpty()) return@withController
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(items.map { toMediaItem(it, albumInOrder = false) })
+            c.prepare()
+            c.play()
+        } else {
+            c.addMediaItems(items.map { toMediaItem(it, albumInOrder = false) })
         }
     }
 
@@ -183,6 +220,27 @@ class PlayerConnection(context: Context) {
         }
     }
     fun next() = withController { it.seekToNextMediaItem() }
+
+    /** Plays the queue item at [index] (a [QueueEntry.index]) from its start. */
+    fun playQueueItem(index: Int) = withController { c ->
+        if (index !in 0 until c.mediaItemCount) return@withController
+        c.seekTo(index, 0)
+        c.play()
+    }
+
+    fun removeFromQueue(index: Int) = withController { c ->
+        if (index in 0 until c.mediaItemCount && index != c.currentMediaItemIndex) c.removeMediaItem(index)
+    }
+
+    /** Moves a queue item (stored order: only meaningful without shuffle). */
+    fun moveInQueue(from: Int, to: Int) = withController { c ->
+        if (from != to && from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
+    }
+
+    /** Removes everything that would play after the current track. */
+    fun clearUpcoming() = withController { c ->
+        _queue.value.upcoming.map { it.index }.sortedDescending().forEach { c.removeMediaItem(it) }
+    }
     /** Restarts the track if more than a few seconds in, like every other player. */
     fun previous() = withController { it.seekToPrevious() }
     fun seekTo(ms: Long) = withController { it.seekTo(ms) }
@@ -198,6 +256,29 @@ class PlayerConnection(context: Context) {
     private fun withController(block: (MediaController) -> Unit) {
         val c = controller
         if (c != null) block(c) else { pending += block; connect() }
+    }
+
+    private fun publishQueue(p: Player) {
+        val timeline = p.currentTimeline
+        if (timeline.isEmpty) {
+            _queue.value = PlayQueue()
+            return
+        }
+        val shuffle = p.shuffleModeEnabled
+        val order = ArrayList<Int>(timeline.windowCount)
+        var i = timeline.getFirstWindowIndex(shuffle)
+        while (i != C.INDEX_UNSET && order.size < timeline.windowCount) {
+            order += i
+            i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, shuffle)
+        }
+        val entries = order.mapNotNull { idx -> toPlayItem(p.getMediaItemAt(idx))?.let { QueueEntry(idx, it) } }
+        val at = entries.indexOfFirst { it.index == p.currentMediaItemIndex }
+        _queue.value = if (at < 0) PlayQueue(upcoming = entries, shuffled = shuffle) else PlayQueue(
+            played = entries.subList(0, at).toList(),
+            current = entries[at],
+            upcoming = entries.subList(at + 1, entries.size).toList(),
+            shuffled = shuffle,
+        )
     }
 
     private fun publish(p: Player) {

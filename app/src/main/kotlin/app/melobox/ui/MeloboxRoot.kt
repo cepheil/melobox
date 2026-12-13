@@ -1,5 +1,7 @@
 package app.melobox.ui
 
+import app.melobox.ui.common.HiddenCopies
+import app.melobox.ui.common.UpdateBar
 import androidx.compose.ui.unit.sp
 import app.melobox.ui.common.Wordmark
 import app.melobox.ui.settings.StorageScreen
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import app.melobox.ui.common.Dislikes
 import app.melobox.ui.common.LocalBottomBarPadding
 import app.melobox.ui.common.TrackMenuById
 import dev.chrisbanes.haze.HazeInput
@@ -137,6 +140,8 @@ private fun MainScreen(container: AppContainer) {
     val nav = rememberNavigator()
     val appearance = container.appearance.collectAsState().value ?: Appearance()
     // Demo build: screens opened by adb for screenshots (no-op otherwise).
+    // Full build: once a day, is there a newer release? (App scope: a screen change mustn't cut it.)
+    LaunchedEffect(Unit) { container.updates?.let { u -> container.appScope.launch { u.checkIfDue() } } }
     LaunchedEffect(Unit) {
         DemoShots.request.collect { shot -> if (shot != null) { DemoShots.navigate(shot, nav, container); DemoShots.request.value = null } }
     }
@@ -177,6 +182,7 @@ private fun MainScreen(container: AppContainer) {
                     .then(if (glass) Modifier.hazeBlur(HazeInput.Sources(haze), glassStyle) else Modifier)
                     .then(if (appearance.bottomNav) Modifier else Modifier.navigationBarsPadding()),
             ) {
+                UpdateBar(container)
                 MiniPlayer(container.player, onOpen = { nav.push(Route.Player) }, onMenu = { miniMenuFor = it }, translucent = glass)
                 if (appearance.bottomNav) NavigationBar(containerColor = if (glass) Color.Transparent else NavigationBarDefaults.containerColor) {
                     val items = listOf(
@@ -208,7 +214,14 @@ private fun MainScreen(container: AppContainer) {
           LaunchedEffect(playingId) { container.refreshCachedKeys() }
           val missing by container.musicStorage.missing.collectAsState()
           LaunchedEffect(missing) { MissingFiles.ids = missing }
-          val marks = remember(queued, cached, missing) { TrackMarks(queued, cached, missing) }
+          val dislikedIds by remember { container.database.userDataDao().observeDislikedIds() }.collectAsState(initial = emptyList())
+          val disliked = remember(dislikedIds) { dislikedIds.toSet() }
+          LaunchedEffect(disliked) { Dislikes.ids = disliked }
+          val duplicates by container.duplicates.collectAsState()
+          LaunchedEffect(duplicates) { HiddenCopies.ids = duplicates.hidden }
+          val marks = remember(queued, cached, missing, disliked, duplicates) {
+              TrackMarks(queued, cached, missing, disliked, duplicates.hidden, duplicates.otherCopy)
+          }
           val askQuality by QualityPrompt.pending.collectAsState()
           askQuality?.let { QualityDialog(container, it) { QualityPrompt.pending.value = null } }
           CompositionLocalProvider(LocalBottomBarPadding provides if (glass) bottom else 0.dp, LocalTrackMarks provides marks) {

@@ -8,7 +8,7 @@ package app.melobox
 data class SupportLinks(
     val kofiUrl: String,
     val wallets: List<Wallet>,
-    /** Null until the public repository is open. */
+    /** The public repository (a star helps people find it); null to hide the row. */
     val githubUrl: String?,
 ) {
     /** [uriScheme]: opens an installed wallet app with the address (BIP 21, EIP 681); null where there is no common one. */

@@ -1,5 +1,7 @@
 package app.melobox.ui.library
 
+import app.melobox.ui.common.albumDownloads
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.produceState
 import app.melobox.ui.common.CollectionMenu
 import androidx.compose.foundation.clickable
@@ -48,7 +50,9 @@ import app.melobox.ui.common.Cover
 import app.melobox.ui.common.ListRow
 import app.melobox.ui.common.TrackNumber
 import app.melobox.ui.common.formatDuration
-import app.melobox.ui.common.toPlayItems
+import app.melobox.ui.common.LocalTrackMarks
+import app.melobox.ui.common.playAll
+import app.melobox.ui.common.playFrom
 import app.melobox.ui.common.TrackMenu
 import app.melobox.data.db.TrackEntity
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +62,9 @@ import androidx.compose.runtime.setValue
 @Composable
 fun AlbumScreen(container: AppContainer, nav: Navigator, route: Route.Album) {
     val dao = container.database.trackDao()
-    val tracks by remember(route) { dao.observeAlbumTracks(route.artistKey, route.albumKey) }.collectAsState(initial = emptyList())
+    val albumTracks by remember(route) { dao.observeAlbumTracks(route.artistKey, route.albumKey) }.collectAsState(initial = emptyList())
+    val hidden = LocalTrackMarks.current.hidden
+    val tracks = remember(albumTracks, hidden) { albumTracks.filter { it.id !in hidden } }
     val state by container.player.state.collectAsState()
     val favorites by remember { container.database.userDataDao().observeFavoriteIds() }.collectAsState(initial = emptyList())
     val favoriteSet = remember(favorites) { favorites.toHashSet() }
@@ -116,13 +122,13 @@ fun AlbumScreen(container: AppContainer, nav: Navigator, route: Route.Album) {
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { container.player.play(tracks.toPlayItems(), albumInOrder = true) }, enabled = tracks.isNotEmpty()) {
+                        Button(onClick = { container.player.playAll(tracks, albumInOrder = true) }, enabled = tracks.isNotEmpty()) {
                             Icon(painterResource(R.drawable.ic_play), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.play))
                         }
                         FilledTonalButton(
-                            onClick = { container.player.play(tracks.toPlayItems(), startIndex = tracks.indices.random(), shuffle = true) },
+                            onClick = { container.player.playAll(tracks, shuffle = true) },
                             enabled = tracks.isNotEmpty(),
                         ) {
                             Icon(painterResource(R.drawable.ic_shuffle), null, Modifier.size(18.dp))
@@ -150,8 +156,9 @@ fun AlbumScreen(container: AppContainer, nav: Navigator, route: Route.Album) {
                     leading = { TrackNumber(t.trackNumber, playing) },
                     trailing = formatDuration(t.durationMs),
                     favorite = t.id in favoriteSet,
+                    disliked = t.id in LocalTrackMarks.current.disliked,
                     onMore = { menuFor = t },
-                    onClick = { container.player.play(tracks.toPlayItems(), i, albumInOrder = true) },
+                    onClick = { container.player.playFrom(tracks, i, albumInOrder = true) },
                 )
             }
         }
@@ -163,6 +170,8 @@ fun AlbumScreen(container: AppContainer, nav: Navigator, route: Route.Album) {
 fun ArtistScreen(container: AppContainer, nav: Navigator, route: Route.Artist) {
     val albums by remember(route) { container.database.trackDao().observeArtistAlbums(route.key) }.collectAsState(initial = emptyList())
     var artistMenu by remember { mutableStateOf(false) }
+    // The artist's tracks, for album counts without the hidden copies.
+    val artistTracksForCounts by produceState(emptyList<TrackEntity>(), route, albums) { value = container.database.trackDao().getByAlbumArtist(route.key) }
     val name = displayArtist(route.name) ?: route.name
     if (artistMenu) {
         val tracks by produceState<List<TrackEntity>?>(null, route) { value = container.database.trackDao().getByAlbumArtist(route.key) }
@@ -178,6 +187,34 @@ fun ArtistScreen(container: AppContainer, nav: Navigator, route: Route.Artist) {
                 IconButton(onClick = { artistMenu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.cd_more)) }
             },
         )
-        AlbumGrid(albums, showArtist = false) { nav.push(Route.Album(it.albumArtistKey, it.albumKey)) }
+        // Tracks are read on tap: the screen itself only needs the albums.
+        fun playArtist(shuffle: Boolean) = container.appScope.launch {
+            container.player.playAll(container.database.trackDao().getByAlbumArtist(route.key), shuffle = shuffle)
+        }
+        if (albums.isNotEmpty()) {
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { playArtist(shuffle = false) }) {
+                    Icon(painterResource(R.drawable.ic_play), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.play_all))
+                }
+                FilledTonalButton(onClick = { playArtist(shuffle = true) }) {
+                    Icon(painterResource(R.drawable.ic_shuffle), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.shuffle))
+                }
+            }
+        }
+        val duplicates by container.duplicates.collectAsState()
+        val shownAlbums = remember(albums, duplicates) {
+            if (duplicates.isEmpty) albums else {
+                val hiddenTracks = artistTracksForCounts
+                val perAlbum = duplicates.hiddenPerAlbum(hiddenTracks)
+                albums.map { a -> perAlbum[a.albumArtistKey to a.albumKey]?.let { a.copy(trackCount = a.trackCount - it) } ?: a }
+            }
+        }
+        val marks = LocalTrackMarks.current
+        val downloads = remember(artistTracksForCounts, marks) { albumDownloads(artistTracksForCounts, marks.hidden) }
+        AlbumGrid(shownAlbums, showArtist = false, downloads = downloads) { nav.push(Route.Album(it.albumArtistKey, it.albumKey)) }
     }
 }

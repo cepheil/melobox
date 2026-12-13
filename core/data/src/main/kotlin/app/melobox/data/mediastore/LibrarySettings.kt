@@ -1,5 +1,6 @@
 package app.melobox.data.mediastore
 
+import app.melobox.data.DuplicatePreference
 import app.melobox.data.TrackSort
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -42,6 +43,16 @@ class LibrarySettings(private val store: DataStore<Preferences>) {
         store.edit { it[TRACK_SORT] = sort.name; it[TRACK_SORT_REVERSE] = reverse }
     }
 
+    /** Same track on the phone and in the cloud: listed once (default), and which copy plays. */
+    val duplicates: Flow<Pair<Boolean, DuplicatePreference>> = store.data.map { p ->
+        val prefer = p[DUPLICATE_PREFER]?.let { runCatching { DuplicatePreference.valueOf(it) }.getOrNull() } ?: DuplicatePreference.PHONE
+        (p[MERGE_DUPLICATES] ?: true) to prefer
+    }
+
+    suspend fun setDuplicates(merge: Boolean, prefer: DuplicatePreference) {
+        store.edit { it[MERGE_DUPLICATES] = merge; it[DUPLICATE_PREFER] = prefer.name }
+    }
+
     suspend fun update(transform: (ScanRules) -> ScanRules) {
         store.edit { p ->
             val next = transform(read(p))
@@ -70,5 +81,7 @@ class LibrarySettings(private val store: DataStore<Preferences>) {
         val FOLDER_SETUP_DONE = booleanPreferencesKey("folder_setup_done")
         val TRACK_SORT = stringPreferencesKey("track_sort")
         val TRACK_SORT_REVERSE = booleanPreferencesKey("track_sort_reverse")
+        val MERGE_DUPLICATES = booleanPreferencesKey("merge_duplicates")
+        val DUPLICATE_PREFER = stringPreferencesKey("duplicate_prefer")
     }
 }

@@ -1,9 +1,12 @@
 package app.melobox.ui.library
 
+import app.melobox.data.db.TextMatch
 import app.melobox.ui.common.CollectionMenu
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
-import app.melobox.ui.common.playTracks
+import app.melobox.ui.common.LocalTrackMarks
+import app.melobox.ui.common.playAll
+import app.melobox.ui.common.playFrom
 import app.melobox.ui.common.unavailableReason
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +79,9 @@ import kotlinx.coroutines.launch
 /** Route id of the "Favorites" smart playlist; real playlists have positive ids. */
 const val FAVORITES_PLAYLIST_ID = -1L
 
+/** The "Don't like" smart playlist. */
+const val DISLIKES_PLAYLIST_ID = -2L
+
 @Composable
 private fun IconTile(icon: Int, tint: Color, background: Color) {
     Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(background), contentAlignment = Alignment.Center) {
@@ -84,15 +90,18 @@ private fun IconTile(icon: Int, tint: Color, background: Color) {
 }
 
 @Composable
-fun PlaylistsTab(container: AppContainer, nav: Navigator) {
+fun PlaylistsTab(container: AppContainer, nav: Navigator, match: TextMatch = TextMatch.of("")) {
     val db = container.database
     val playlists by remember { db.playlistDao().observePlaylists() }.collectAsState(initial = emptyList())
     val favoriteCount by remember { db.userDataDao().observeFavoriteCount() }.collectAsState(initial = 0)
+    val dislikeCount by remember { db.userDataDao().observeDislikeCount() }.collectAsState(initial = 0)
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
 
+    val favoritesLabel = stringResource(R.string.favorites)
+    val dislikesLabel = stringResource(R.string.dont_like)
     LazyColumn(contentPadding = listPadding(top = 8.dp, bottom = 8.dp)) {
-        item {
+        if (match.isEmpty) item {
             ListRow(
                 title = stringResource(R.string.new_playlist),
                 subtitle = null,
@@ -100,15 +109,24 @@ fun PlaylistsTab(container: AppContainer, nav: Navigator) {
                 onClick = { creating = true },
             )
         }
-        item {
+        if (match.matches(favoritesLabel)) item {
             ListRow(
-                title = stringResource(R.string.favorites),
+                title = favoritesLabel,
                 subtitle = pluralStringResource(R.plurals.tracks, favoriteCount, favoriteCount),
                 leading = { IconTile(R.drawable.ic_heart, HeartRed, HeartRed.copy(alpha = 0.15f)) },
                 onClick = { nav.push(Route.Playlist(FAVORITES_PLAYLIST_ID)) },
             )
         }
-        items(playlists, key = { it.id }) { p ->
+        if (match.matches(dislikesLabel)) item {
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+            ListRow(
+                title = dislikesLabel,
+                subtitle = pluralStringResource(R.plurals.tracks, dislikeCount, dislikeCount),
+                leading = { IconTile(R.drawable.ic_heart_broken, tint, tint.copy(alpha = 0.12f)) },
+                onClick = { nav.push(Route.Playlist(DISLIKES_PLAYLIST_ID)) },
+            )
+        }
+        items(playlists.filter { match.matches(it.name) }, key = { it.id }) { p ->
             ListRow(
                 title = p.name,
                 subtitle = pluralStringResource(R.plurals.tracks, p.trackCount, p.trackCount),
@@ -140,15 +158,24 @@ private data class Entry(val track: TrackEntity, val entryId: Long?)
 fun PlaylistScreen(container: AppContainer, nav: Navigator, route: Route.Playlist) {
     val db = container.database
     val isFavorites = route.id == FAVORITES_PLAYLIST_ID
+    val isDislikes = route.id == DISLIKES_PLAYLIST_ID
+    val isSmart = isFavorites || isDislikes
     val entries by remember(route) {
         if (isFavorites) {
             db.userDataDao().observeFavorites().map { list -> list.map { Entry(it, null) } }
+        } else if (isDislikes) {
+            db.userDataDao().observeDislikes().map { list -> list.map { Entry(it, null) } }
         } else {
             db.playlistDao().observeTracks(route.id).map { list -> list.map { Entry(it.track, it.entryId) } }
         }
     }.collectAsState(initial = null)
     val playlists by remember { db.playlistDao().observePlaylists() }.collectAsState(initial = emptyList())
-    val name = if (isFavorites) stringResource(R.string.favorites) else playlists.firstOrNull { it.id == route.id }?.name.orEmpty()
+    val name = when {
+        isFavorites -> stringResource(R.string.favorites)
+        isDislikes -> stringResource(R.string.dont_like)
+        else -> playlists.firstOrNull { it.id == route.id }?.name.orEmpty()
+    }
+    val marks = LocalTrackMarks.current
     val state by container.player.state.collectAsState()
     val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
@@ -166,7 +193,7 @@ fun PlaylistScreen(container: AppContainer, nav: Navigator, route: Route.Playlis
                 IconButton(onClick = { nav.pop() }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.cd_back)) }
             },
             actions = {
-                if (!isFavorites) {
+                if (!isSmart) {
                     IconButton(onClick = { renaming = true }) { Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.rename)) }
                     IconButton(onClick = { deleting = true }) { Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete)) }
                 }
@@ -175,16 +202,22 @@ fun PlaylistScreen(container: AppContainer, nav: Navigator, route: Route.Playlis
         )
         val list = entries ?: return@Column
         if (list.isEmpty()) {
-            EmptyState(stringResource(if (isFavorites) R.string.favorites_empty else R.string.playlist_empty))
+            EmptyState(stringResource(when { isFavorites -> R.string.favorites_empty; isDislikes -> R.string.dislikes_empty; else -> R.string.playlist_empty }))
             return@Column
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { container.player.playTracks(tracks) }, enabled = tracks.any { it.available }) {
+        // "Play" would skip every track here, so the list explains itself instead.
+        if (isDislikes) Text(
+            stringResource(R.string.dislikes_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) else Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = { container.player.playAll(tracks) }, enabled = tracks.any { it.available }) {
                 Icon(painterResource(R.drawable.ic_play), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.play))
             }
-            FilledTonalButton(onClick = { container.player.playTracks(tracks, index = -1, shuffle = true) }, enabled = tracks.any { it.available }) {
+            FilledTonalButton(onClick = { container.player.playAll(tracks, shuffle = true) }, enabled = tracks.any { it.available }) {
                 Icon(painterResource(R.drawable.ic_shuffle), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.shuffle))
@@ -200,7 +233,7 @@ fun PlaylistScreen(container: AppContainer, nav: Navigator, route: Route.Playlis
             shown = shown.toMutableList().apply { add(to.index, removeAt(from.index)) }
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
-        val canReorder = !isFavorites
+        val canReorder = !isSmart
 
         LazyColumn(state = lazyState, contentPadding = listPadding(bottom = 8.dp)) {
             itemsIndexed(shown, key = { _, e -> e.entryId ?: -e.track.id - 1 }) { i, e ->
@@ -215,9 +248,10 @@ fun PlaylistScreen(container: AppContainer, nav: Navigator, route: Route.Playlis
                             leading = { TrackCover(t) },
                             trailing = formatDuration(t.durationMs),
                             unavailable = reason != null,
+                            disliked = !isDislikes && t.id in marks.disliked,
                             onClick = {
                                 if (reason != null) Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
-                                else container.player.playTracks(shown.map { it.track }, i)
+                                else container.player.playFrom(shown.map { it.track }, i)
                             },
                             onMore = { menuFor = e },
                             end = if (!canReorder) null else {

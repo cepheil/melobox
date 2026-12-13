@@ -121,4 +121,19 @@ class TrackDaoTest {
         assertEquals(1, dao.search("\"new\" -* :title").first().size)
         assertEquals(0, dao.search("  ***  ").first().size)
     }
+
+    @Test
+    fun artistTracksPlayAlbumsOldestFirstInTrackOrder() = runTest {
+        dao.upsert(
+            listOf(
+                track("Late 2", artist = "X", album = "Late", trackNumber = 2).copy(year = 2020),
+                track("Late 1", artist = "X", album = "Late", trackNumber = 1).copy(year = 2020),
+                track("Undated", artist = "X", album = "Bootleg", trackNumber = 1).copy(year = null),
+                track("Early 1", artist = "X", album = "Early", trackNumber = 1).copy(year = 2001),
+                track("Other", artist = "Y", album = "Early", trackNumber = 1).copy(year = 1990),
+            ),
+        )
+        val key = dao.observeAll().first().first { it.title == "Late 1" }.albumArtistKey!!
+        assertEquals(listOf("Early 1", "Late 1", "Late 2", "Undated"), dao.getByAlbumArtist(key).map { it.title })
+    }
 }

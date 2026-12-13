@@ -1,5 +1,9 @@
 package app.melobox
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.combine
+import app.melobox.data.Duplicates
+import app.melobox.update.UpdateChecker
 import app.melobox.data.mediastore.ScanRules
 import kotlinx.coroutines.withContext
 import app.melobox.player.CloudUri
@@ -94,6 +98,16 @@ class AppContainer(private val appContext: Context) {
             _cachedKeys.value = runCatching { StreamCache.fullyCached(appContext, cloud, sizes) }.getOrDefault(emptySet())
         }
     }
+
+    /** The same track on the phone and in the cloud, listed once (see [Duplicates]). */
+    val duplicates: StateFlow<Duplicates> by lazy {
+        combine(database.trackDao().observeAll(), librarySettings.duplicates) { tracks, (merge, prefer) ->
+            if (merge) Duplicates.find(tracks, prefer) else Duplicates.NONE
+        }.flowOn(Dispatchers.Default).stateIn(appScope, SharingStarted.Eagerly, Duplicates.NONE)
+    }
+
+    /** New releases on GitHub; null in the Play build. */
+    val updates: UpdateChecker? by lazy { Distribution.updateRepo?.let { UpdateChecker(appContext, it, BuildConfig.VERSION_NAME) } }
 
     val musicStorage: MusicStorage by lazy { MusicStorage(appContext, database, appScope) }
     private val mainHandler = Handler(Looper.getMainLooper())
