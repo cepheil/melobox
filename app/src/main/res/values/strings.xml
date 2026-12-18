@@ -9,6 +9,12 @@
     <string name="permission_grant">Allow access to music</string>
 
     <string name="nav_library">Library</string>
+    <string name="cat_all_sources">All sources</string>
+    <string name="cat_loading">Loading…</string>
+    <string name="cat_all_end">That\'s all · albums: %1$d</string>
+    <string name="cat_n_plus">%1$d+</string>
+    <string name="cat_albums_open">Show all albums</string>
+    <string name="cat_albums_close">Collapse albums</string>
     <string name="cat_find">Find music</string>
     <string name="cat_albums">Albums</string>
     <string name="cat_popular">Popular tracks</string>
@@ -271,10 +277,10 @@
     <string name="backup_report_missing">Not found in this library: %1$d. They come back if you import again after adding those songs.</string>
 
     <string name="cloud_title">Cloud</string>
-    <string name="cloud_r2">Cloudflare R2</string>
+    <string name="cloud_r2">Cloud storage</string>
     <string name="cloud_row_connected">Connected · %1$s</string>
     <string name="cloud_row_not_connected">Not connected</string>
-    <string name="cloud_intro">Melobox plays music from your own Cloudflare R2 bucket: you keep the files, there is no subscription, and downloads from R2 are free.</string>
+    <string name="cloud_intro">Melobox plays music from your own cloud: a bucket in Cloudflare R2, Backblaze B2 or another S3 storage, or your Yandex Disk or Google Drive. You keep the files and there is no subscription.</string>
     <string name="cloud_help_show">How to create a bucket and a key</string>
     <string name="cloud_help_hide">Hide instructions</string>
     <string name="cloud_help">1. In Cloudflare open Storage &amp; databases → R2 → Overview and create a bucket (Location: Automatic, keep it private).
@@ -282,8 +288,10 @@
 3. Account Details → API Tokens → Manage → Create Account API token → permission “Object Read only” → Apply to specific buckets only → your bucket.
 4. Copy the Access Key ID, the Secret Access Key (shown only once) and the endpoint https://….r2.cloudflarestorage.com here.</string>
     <string name="cloud_address">Address</string>
-    <string name="cloud_address_hint">Account ID or the S3 address from the bucket settings</string>
+    <string name="cloud_address_hint">R2 account ID or the storage’s S3 address: R2, Backblaze B2, Yandex Object Storage and others</string>
+    <string name="cloud_provider">%1$s · region %2$s</string>
     <string name="cloud_bucket">Bucket</string>
+    <string name="cloud_bucket_hint">The bucket name: “Applied to” in the Cloudflare key list, not the “Token name”</string>
     <string name="cloud_access_key">Access Key ID</string>
     <string name="cloud_secret">Secret Access Key</string>
     <string name="cloud_show">Show</string>
@@ -303,7 +311,7 @@
     <string name="cloud_err_bucket">No such bucket. Check its name.</string>
     <string name="cloud_err_network">Can’t reach the cloud. Check the internet connection and the address.</string>
     <string name="cloud_err_other">The cloud returned an error.</string>
-    <string name="cloud_err_address">This doesn’t look like an address. Paste the S3 address from the bucket settings or the account ID.</string>
+    <string name="cloud_err_address">This doesn’t look like an address. Paste the storage’s S3 address (it starts with https://) or the R2 account ID.</string>
 
     <string name="cd_back">Back</string>
     <string name="cd_play">Play</string>
@@ -373,7 +381,23 @@
     <string name="track_gone_cloud">No longer in the cloud</string>
     <string name="track_gone_local">File not found: moved, deleted or on a removed SD card</string>
     <string name="cloud_qr_title">Connect with a QR code</string>
-    <string name="cloud_qr_sub">On your computer open melobox.app/connect, paste the values from Cloudflare there and scan the code. The page works offline and sends nothing anywhere.</string>
+    <string name="cloud_qr_sub">In Melobox for Windows open “QR for the phone” and scan the code: one code connects all your storages. For a bucket, the page melobox.app/connect works too: it runs offline and sends nothing anywhere.</string>
+    <string name="cloud_drives_note">Yandex Disk and Google Drive connect only with the QR code from Melobox for Windows: add them there on the Storages screen, then open “QR for the phone”.</string>
+    <string name="cloud_add_qr">Add by QR code</string>
+    <string name="cloud_add_other">Other ways</string>
+    <string name="cloud_collections_note">A QR code connects a whole collection: all of its owner’s storages, read-only. Scan a family member’s code too: their music joins your library, marked with a letter.</string>
+    <string name="cloud_collection_off_ask">Disconnect “%1$s”?</string>
+    <string name="cloud_collection_off_note">Its music leaves the library. Favorites and playlists come back if you scan its code again.</string>
+    <string name="cloud_collection_copies">Also in a second storage (files: %1$d): that space is used twice.</string>
+    <string name="cd_collection_badge">From the collection %1$s</string>
+    <string name="cloud_drive_yadisk">Yandex Disk</string>
+    <string name="cloud_drive_gdrive">Google Drive</string>
+    <string name="cloud_drive_onedrive" translatable="false">OneDrive</string>
+    <string name="cloud_connected_to">Connected: %1$s</string>
+    <string name="cloud_account_value">Account: %1$s</string>
+    <string name="cloud_token_until">Access works until %1$s, then make a new QR code in the program.</string>
+    <string name="cloud_drive_readonly">The phone only reads: it never changes or deletes anything in the cloud.</string>
+    <string name="cloud_err_drive_auth">Access was taken back or has expired. Make a new QR code in Melobox for Windows.</string>
     <string name="cloud_scan">Scan QR code</string>
     <string name="cloud_scan_aim">Point the camera at the code on the computer screen</string>
     <string name="cloud_scan_not_ours">This is not a Melobox connection code.</string>
@@ -539,4 +563,24 @@
     <string name="st_folder_sub">Stays after uninstalling Melobox and is visible to other players. Melobox keeps its files in a “Melobox” subfolder. Writing to a folder on an SD card is slower.</string>
     <string name="st_folder_choose">Choose a folder…</string>
     <string name="st_folder_change">Change folder</string>
+    <!-- Playlists from the cloud (Melobox/collection.json, written by Melobox for Windows) -->
+    <plurals name="cloud_playlist_tracks">
+        <item quantity="one">From the cloud · %d track</item>
+        <item quantity="other">From the cloud · %d tracks</item>
+    </plurals>
+    <string name="cloud_playlist_note">This playlist lives in your cloud and changes in Melobox for Windows. Make a copy to edit it on the phone.</string>
+    <plurals name="cloud_playlist_missing">
+        <item quantity="one">%d track isn\'t in the cloud yet: it\'s greyed out and plays once uploaded.</item>
+        <item quantity="other">%d tracks aren\'t in the cloud yet: they\'re greyed out and play once uploaded.</item>
+    </plurals>
+    <string name="cloud_playlist_want">Not in the cloud yet</string>
+    <string name="cloud_playlist_empty">No tracks in this playlist.</string>
+    <string name="cloud_playlist_gone">This playlist is no longer in the cloud.</string>
+    <string name="playlist_copy">Make a copy</string>
+    <string name="playlist_copy_name">%1$s (copy)</string>
+    <string name="playlist_copied">Copy saved: %1$s</string>
+    <plurals name="playlist_copy_left_out">
+        <item quantity="one">%d track without a file was left out.</item>
+        <item quantity="other">%d tracks without a file were left out.</item>
+    </plurals>
 </resources>

@@ -8,6 +8,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import app.melobox.player.CloudSource
 import app.melobox.transcode.AlbumLoudness
 import app.melobox.transcode.Loudness
 import app.melobox.transcode.OpusTagEditor
@@ -307,10 +308,10 @@ class DownloadManager(
         val track = db.trackDao().get(task.trackId)
         val key = track?.cloudKey
         val catalog = if (track?.source == TrackSource.CATALOG) db.catalogDao().get(track.id) else null
-        val url: suspend () -> String? = when {
+        val url: suspend () -> CloudSource? = when {
             track == null -> { { null } }
-            track.source == TrackSource.CLOUD && key != null -> { { cloud.presignedUrl(key) } }
-            catalog?.downloadUrl != null -> { { catalog.downloadUrl } }
+            track.source == TrackSource.CLOUD && key != null -> { { cloud.cloudSource(key) } }
+            catalog?.downloadUrl != null -> { { catalog.downloadUrl?.let(::CloudSource) } }
             else -> { { null } }
         }
         if (track == null || (track.source == TrackSource.CLOUD && key == null) || (track.source != TrackSource.CLOUD && catalog?.downloadUrl == null)) {
@@ -338,8 +339,8 @@ class DownloadManager(
     }
 
     /** [catalogFormat]: set for a catalog track, whose size is only an estimate until it arrives. */
-    private suspend fun fetch(track: TrackEntity, link: suspend () -> String?, catalogFormat: String?, quality: Int): Outcome = withContext(Dispatchers.IO) {
-        val url = link() ?: return@withContext Outcome.Failed("cloud not connected")
+    private suspend fun fetch(track: TrackEntity, link: suspend () -> CloudSource?, catalogFormat: String?, quality: Int): Outcome = withContext(Dispatchers.IO) {
+        val src = link() ?: return@withContext Outcome.Failed("cloud not connected")
         // The card is out (or the folder permission gone): keep it queued, it runs again later.
         val dest = storage.downloadTarget() ?: return@withContext Outcome.Retry("storage not available")
         // The user's own folder is written once, at the end; the work happens in a local folder.
@@ -354,7 +355,10 @@ class DownloadManager(
         if (expected > 0 && storage.allocatable(dir) < expected - have + RESERVE_BYTES) return@withContext Outcome.Failed("not enough space")
 
         if (have == 0L || have < expected || expected < 0) {
-            val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+            val request = Request.Builder().url(src.url).apply {
+                src.headers.forEach { (k, v) -> header(k, v) }
+                if (have > 0) header("Range", "bytes=$have-")
+            }.build()
             client.newCall(request).execute().use { resp ->
                 val append = when (resp.code) {
                     206 -> true

@@ -8,6 +8,7 @@ import app.melobox.player.sound.EqParams
 import app.melobox.ui.common.toPlayItems
 import app.melobox.ui.theme.Skin
 import app.melobox.ui.theme.ThemeMode
+import app.melobox.ui.theme.Visualization
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
  * injecting taps, so the app drives itself. Does nothing in other builds.
  */
 object DemoShots {
-    /** Screen to show: library, tracks, album, player, sound, downloads, search. */
+    /** Screen to show: library, tracks, album, player, sound, downloads, radio, catalogs, viz. */
     val request = MutableStateFlow<String?>(null)
 
     /** The Sound screen scrolls down to the equalizer bands. */
@@ -28,9 +29,17 @@ object DemoShots {
     /** Library tab the next shot wants (0 albums, 1 tracks). */
     val libraryTab = MutableStateFlow<Int?>(null)
 
+    /** Wave tab (0 radio, 1 catalogs) and the genre chip to select there (`--es tag ambient`). */
+    val exploreTab = MutableStateFlow<Pair<Int, String?>?>(null)
+
+    /** The player picture shows this effect instead of the cover (`--es viz FERRO`). */
+    val effect = MutableStateFlow<Visualization?>(null)
+
     fun handle(intent: Intent?, container: AppContainer) {
         if (!BuildConfig.DEMO_LIBRARY) return
         val shot = intent?.getStringExtra("shot") ?: return
+        val tag = intent.getStringExtra("tag")
+        val viz = intent.getStringExtra("viz")?.let { v -> Visualization.entries.firstOrNull { it.name == v } }
         val theme = when (intent.getStringExtra("theme")) {
             "light" -> ThemeMode.LIGHT
             else -> ThemeMode.DARK
@@ -45,10 +54,15 @@ object DemoShots {
             }
             seedOnce(container)
             // Something plays in every shot (the mini player is part of the look); the player shot plays for real.
-            if (shot == "player" || container.player.state.value.trackId == null) startInk(container, playing = shot == "player")
+            val plays = shot == "player" || shot == "viz"
+            if (plays || container.player.state.value.trackId == null) startInk(container, playing = plays)
+            pendingTag = tag
+            effect.value = viz
             request.value = shot
         }
     }
+
+    private var pendingTag: String? = null
 
     /** A lived-in library: some likes, two playlists, the equalizer on. Runs once (while no playlists exist). */
     private suspend fun seedOnce(container: AppContainer) {
@@ -98,7 +112,9 @@ object DemoShots {
                 nav.switchTo(Route.Library)
                 nav.push(Route.Album(ink.albumArtistKey, ink.albumKey ?: return))
             }
-            "player" -> { nav.switchTo(Route.Library); nav.push(Route.Player) }
+            "player", "viz" -> { nav.switchTo(Route.Library); nav.push(Route.Player) }
+            "radio" -> { nav.switchTo(Route.Explore); exploreTab.value = 0 to pendingTag }
+            "catalogs" -> { nav.switchTo(Route.Explore); exploreTab.value = 1 to pendingTag }
             "sound" -> { nav.switchTo(Route.Settings); nav.push(Route.Sound) }
             "eq" -> { nav.switchTo(Route.Settings); nav.push(Route.Sound); scrollToEq.value = true }
             "downloads" -> nav.switchTo(Route.Downloads)

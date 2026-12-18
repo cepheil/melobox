@@ -84,6 +84,31 @@ class CatalogTest {
     }
 
     @Test
+    fun archivePagesKnowWhenTheyEnd() = runTest {
+        val urls = ArrayList<String>()
+        val doc = """{"identifier":"i","title":"T","licenseurl":"https://creativecommons.org/licenses/by/4.0/"}"""
+        val archive = InternetArchive { url -> urls += url; """{"response":{"numFound":30,"docs":[$doc]}}""" }
+        assertTrue(archive.albumPage("rain", null, 12, 2).second) // 24 of 30
+        assertFalse(archive.albumPage("rain", null, 12, 3).second) // 36 ≥ 30
+        assertTrue(urls[0].contains("&rows=12&page=2&"))
+    }
+
+    @Test
+    fun jamendoPagesAlbumsAndGenreAlbumsComeFromTracks() = runTest {
+        val urls = ArrayList<String>()
+        fun track(id: Int) = """{"id":"$id","name":"A$id","artist_name":"X","album_name":"Al","album_id":"77","duration":100,"audio":"https://s/$id.mp3","license_ccurl":"http://creativecommons.org/licenses/by/3.0/"}"""
+        val jamendo = Jamendo("id") { url -> urls += url; """{"results":[${track(1)},${track(2)}]}""" }
+        val (albums, more) = jamendo.genreAlbums("ambient", limit = 2, offset = 4)
+        assertEquals(listOf("jamendo:77"), albums.map { it.id })
+        assertTrue(more) // a full page of tracks: there may be more
+        assertTrue(urls[0].contains("tags=ambient") && urls[0].contains("offset=4"))
+        jamendo.popularAlbums(12, 0)
+        assertFalse(urls[1].contains("offset="))
+        jamendo.searchAlbums("rain", 12, 24)
+        assertTrue(urls[2].contains("namesearch=rain") && urls[2].contains("offset=24"))
+    }
+
+    @Test
     fun archiveItemOffersOriginalsAndStreamsMp3() {
         val json = """{"metadata":{"identifier":"live1","title":"Live at Riverside","creator":"Moonhouse","licenseurl":"http://creativecommons.org/licenses/by-nc-sa/3.0/","date":"2009-06-01"},
           "files":[

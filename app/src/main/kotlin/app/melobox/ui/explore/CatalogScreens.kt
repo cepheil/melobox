@@ -1,5 +1,12 @@
 package app.melobox.ui.explore
 
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.background
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -112,6 +119,7 @@ internal fun sizeText(bytes: Long): String = Formatter.formatShortFileSize(Local
 private fun trackLine(t: CatalogTrack) = listOfNotNull(t.artist, t.license.name, t.catalog?.label).joinToString(" · ")
 
 /** The Catalogs tab: albums (a strip) and tracks, popular or matching the search / genre. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun CatalogTab(container: AppContainer, nav: Navigator, query: String, tag: String?) {
     val catalogs = container.catalogs ?: return
@@ -120,10 +128,24 @@ internal fun CatalogTab(container: AppContainer, nav: Navigator, query: String, 
     val playing by container.player.state.collectAsState()
     val context = LocalContext.current
     val queuedMsg = stringResource(R.string.cat_downloading)
-    var load by remember { mutableStateOf<CLoad<CatalogPage>>(CLoad.Loading) }
+    var load by remember { mutableStateOf<CLoad<CatalogPage>>(catalogs.cachedPage(query, tag)?.let { CLoad.Done(it) } ?: CLoad.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<CatalogTrack?>(null) }
+    // "Albums" opens into every album as tiles, page by page, optionally from one catalog.
+    var open by rememberSaveable { mutableStateOf(false) }
+    var sourceKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val source = sourceKey?.let { Catalog.of(it) }
+    // The pages loaded so far outlive this screen, so coming back from an album keeps them (and the scroll).
+    val grid = remember(query, tag, sourceKey) { AlbumGrid.of("$query|$tag|$sourceKey") }
+    val all = grid.albums
+    var next by grid.next
+    var more by grid.more
+    var pageFailed by remember(query, tag, sourceKey) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(query, tag, attempt) {
+        // Back from an album: the page is already known, show it at once (keeps the scroll position).
+        catalogs.cachedPage(query, tag)?.let { load = CLoad.Done(it); return@LaunchedEffect }
         load = CLoad.Loading
         if (query.isNotBlank()) delay(450)
         load = runCatching { catalogs.page(query, tag) }.fold({ CLoad.Done(it) }, { CLoad.Failed })
@@ -146,12 +168,64 @@ internal fun CatalogTab(container: AppContainer, nav: Navigator, query: String, 
             val page = l.value
             if (page.albums.isEmpty() && page.tracks.isEmpty()) return EmptyState(stringResource(R.string.cat_none))
             val filtering = query.isNotBlank() || tag != null
-            LazyColumn(contentPadding = listPadding(bottom = 16.dp)) {
+            val sources = listOf(null to stringResource(R.string.cat_all_sources)) + Catalog.entries.map { it.key to it.label }
+            val toggle = {
+                open = !open
+                scope.launch { listState.scrollToItem(0) }
+                Unit
+            }
+            LazyColumn(state = listState, contentPadding = listPadding(bottom = 16.dp)) {
+                if (open) {
+                    // The header and source chips stay pinned so the grid can be closed from anywhere.
+                    stickyHeader("albums-h") {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                            AlbumsHeader(open = true, more = false, onToggle = toggle)
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(sources) { (key, label) ->
+                                    FilterChip(selected = sourceKey == key, onClick = { sourceKey = key }, label = { Text(label) })
+                                }
+                            }
+                        }
+                    }
+                    all.chunked(2).forEach { pair ->
+                        item("g" + pair[0].id) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { a -> AlbumCard(a, Modifier.weight(1f)) { nav.push(Route.CatalogAlbum(a.id, a.title)) } }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    item("more") {
+                        // Composed when scrolled into view: loads the next page, again while it stays in view.
+                        if (more && !pageFailed) LaunchedEffect(next) {
+                            runCatching { catalogs.albumPage(query, tag, source, next) }
+                                .onSuccess { p ->
+                                    val seen = all.mapTo(HashSet()) { it.id }
+                                    all += p.albums.filter { seen.add(it.id) }
+                                    more = p.more
+                                    next++
+                                }
+                                .onFailure { pageFailed = true }
+                        }
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            when {
+                                pageFailed -> TextButton(onClick = { pageFailed = false }) { Text(stringResource(R.string.retry)) }
+                                more -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text(stringResource(R.string.cat_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                all.isEmpty() -> Text(stringResource(R.string.cat_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else -> Text(stringResource(R.string.cat_all_end, all.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
                 if (page.albums.isNotEmpty()) {
-                    item("albums-h") { Section(stringResource(R.string.cat_albums)) }
+                    item("albums-h") { AlbumsHeader(open = false, more = page.albums.size >= 16, onToggle = toggle) }
                     item("albums") {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(page.albums, key = { it.id }) { a -> AlbumCard(a) { nav.push(Route.CatalogAlbum(a.id, a.title)) } }
+                            items(page.albums, key = { it.id }) { a -> AlbumCard(a, Modifier.width(132.dp)) { nav.push(Route.CatalogAlbum(a.id, a.title)) } }
                         }
                     }
                 }
@@ -173,9 +247,43 @@ internal fun CatalogTab(container: AppContainer, nav: Navigator, query: String, 
     }
 }
 
+/** All albums loaded so far for one search; only the latest search is kept. */
+private class AlbumGrid {
+    val albums = mutableStateListOf<CatalogAlbum>()
+    val next = mutableIntStateOf(0)
+    val more = mutableStateOf(true)
+
+    companion object {
+        private var last: Pair<String, AlbumGrid>? = null
+        fun of(key: String): AlbumGrid = last?.takeIf { it.first == key }?.second ?: AlbumGrid().also { last = key to it }
+    }
+}
+
+/** "Albums" as a button: ▾ opens every album as tiles, ▴ closes them back into the strip. */
 @Composable
-private fun AlbumCard(a: CatalogAlbum, onClick: () -> Unit) {
-    Column(Modifier.width(132.dp).clickable(onClick = onClick)) {
+private fun AlbumsHeader(open: Boolean, more: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.cat_albums), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (more) Text(
+            stringResource(R.string.cat_n_plus, 16), style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Icon(
+            painterResource(R.drawable.ic_down),
+            stringResource(if (open) R.string.cat_albums_close else R.string.cat_albums_open),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(8.dp).size(24.dp).rotate(if (open) 180f else 0f),
+        )
+    }
+}
+
+@Composable
+private fun AlbumCard(a: CatalogAlbum, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clickable(onClick = onClick)) {
         Cover(a.id, a.title, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp), fontSize = 22, artUri = a.artworkUrl)
         Text(a.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(

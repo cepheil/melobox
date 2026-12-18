@@ -83,7 +83,7 @@ class CloudScannerTest {
         assertEquals(2, first.read)
         assertEquals(1, first.unreadable)
 
-        val tracks = db.trackDao().getCloudKeyed().associateBy { it.cloudKey }
+        val tracks = db.trackDao().getCloudKeyed().associateBy { CloudKeys.key(it.cloudKey!!) }
         val tagged = tracks.getValue("Кино/Группа крови/01 - Группа крови.mp3")
         assertEquals(TrackSource.CLOUD, tagged.source)
         assertEquals("Группа крови", tagged.title)
@@ -115,7 +115,7 @@ class CloudScannerTest {
         val key = "a/b/song.mp3"
         bucket.put(key, mp3("TIT2" to "Old"))
         scanner.scan(bucket)
-        val id = db.trackDao().idByCloudKey(key)!!
+        val id = db.trackDao().idByCloudKey(CloudKeys.of(CloudKeys.LEGACY, key))!!
         db.userDataDao().setFavorite(id, true, now = 1)
 
         bucket.put(key, mp3("TIT2" to "New"), etag = "e2")
@@ -133,7 +133,7 @@ class CloudScannerTest {
         val bytes = mp3("TIT2" to "Z")
         bucket.put(key, bytes)
         scanner.scan(bucket)
-        val id = db.trackDao().idByCloudKey(key)!!
+        val id = db.trackDao().idByCloudKey(CloudKeys.of(CloudKeys.LEGACY, key))!!
 
         bucket.files.remove(key)
         assertEquals(1, scanner.scan(bucket).removed)
@@ -142,7 +142,7 @@ class CloudScannerTest {
         bucket.put(key, bytes)
         scanner.scan(bucket)
         assertTrue(db.trackDao().get(id)!!.available)
-        assertEquals(id, db.trackDao().idByCloudKey(key))
+        assertEquals(id, db.trackDao().idByCloudKey(CloudKeys.of(CloudKeys.LEGACY, key)))
     }
 
     @Test
@@ -162,5 +162,50 @@ class CloudScannerTest {
         assertEquals(PathNames("Track", "Artist", "Album", 3), PathNames.of("Music/Artist/Album/03. Track.flac"))
         assertEquals(PathNames("song name", null, null, null), PathNames.of("song_name.mp3"))
         assertEquals(PathNames("1999", null, "Prince", null), PathNames.of("Prince/1999.mp3"))
+    }
+
+    @Test
+    fun aCopyInASecondStorageMakesNoSecondTrackAndAnotherCollectionDoes() = runTest {
+        val second = FakeBucket()
+        val mom = FakeBucket()
+        for (b in listOf(bucket, second, mom)) b.put("Кино/01.mp3", mp3("TIT2" to "Кукушка"))
+        second.put("Кино/02.mp3", mp3("TIT2" to "Звезда"))
+        val r = scanner.scan(
+            listOf(StoreToScan("r2main01", "mine", bucket), StoreToScan("b2second", "mine", second), StoreToScan("yd000001", "mom", mom)),
+        )
+        assertEquals(mapOf("mine" to 1), r.copies)
+        assertEquals(
+            setOf("r2main01/Кино/01.mp3", "b2second/Кино/02.mp3", "yd000001/Кино/01.mp3"),
+            db.trackDao().getCloudKeyed().mapTo(HashSet()) { it.cloudKey },
+        )
+    }
+
+    @Test
+    fun aStorageThatFailsLeavesItsTracksAndTheOthersAreScanned() = runTest {
+        bucket.put("a.mp3", mp3("TIT2" to "A"))
+        scanner.scan(listOf(StoreToScan("one", "c", bucket)))
+        val broken = object : CloudBucket {
+            override suspend fun listAll(): List<S3Object> = throw java.io.IOException("offline")
+            override suspend fun getRange(key: String, start: Long, endInclusive: Long) = throw java.io.IOException("offline")
+        }
+        val other = FakeBucket().apply { put("b.mp3", mp3("TIT2" to "B")) }
+        val r = scanner.scan(listOf(StoreToScan("one", "c", broken), StoreToScan("two", "c", other)))
+        assertEquals(setOf("one"), r.failed.keys)
+        assertTrue(db.trackDao().getCloudKeyed().all { it.available })
+        assertEquals(2, db.trackDao().getCloudKeyed().size)
+    }
+
+    @Test
+    fun theSameFileInANewlyConnectedStorageKeepsTheOldTrack() = runTest {
+        bucket.put("Кино/01.mp3", mp3("TIT2" to "Кукушка"))
+        scanner.scan(bucket) // the phone's one storage from before collections
+        val id = db.trackDao().idByCloudKey("legacy00/Кино/01.mp3")!!
+        db.userDataDao().setFavorite(id, true, 1)
+
+        scanner.scan(listOf(StoreToScan("r2main01", "mine", bucket)))
+        val t = db.trackDao().getCloudKeyed().single()
+        assertEquals(id, t.id)
+        assertEquals("r2main01/Кино/01.mp3", t.cloudKey)
+        assertTrue(db.userDataDao().get(id)!!.favorite)
     }
 }

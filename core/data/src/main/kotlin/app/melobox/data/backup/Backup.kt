@@ -1,5 +1,6 @@
 package app.melobox.data.backup
 
+import app.melobox.data.cloud.CloudKeys
 import app.melobox.data.db.TextKey
 import app.melobox.data.db.TrackEntity
 import kotlin.math.abs
@@ -136,10 +137,13 @@ object BackupCodec {
  */
 class TrackMatcher(tracks: List<TrackEntity>) {
     private val byCloudKey = tracks.filter { it.cloudKey != null }.associateBy { it.cloudKey }
+    // A backup made before storages had codes holds bare paths; another phone may know the
+    // storage under another code. The path alone still finds the file.
+    private val byPath = tracks.filter { it.cloudKey != null }.associateBy { CloudKeys.key(it.cloudKey!!) }
     private val byTitleArtist = tracks.groupBy { key(it.title) to key(it.artist) }
 
     fun find(ref: TrackRef): TrackEntity? {
-        ref.cloudKey?.let { k -> byCloudKey[k]?.let { return it } }
+        ref.cloudKey?.let { k -> (byCloudKey[k] ?: byPath[k] ?: byPath[CloudKeys.key(k)])?.let { return it } }
         val candidates = byTitleArtist[key(ref.title) to key(ref.artist)].orEmpty()
             .filter { ref.durationMs <= 0 || it.durationMs <= 0 || abs(it.durationMs - ref.durationMs) <= DURATION_TOLERANCE_MS }
         if (candidates.isEmpty()) return null

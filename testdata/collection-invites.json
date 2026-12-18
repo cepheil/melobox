@@ -1,0 +1,35 @@
+{
+  "about": "Collection QR: one QR for all the storages of a collection (desktop invite.Collection, phone CollectionInvite). Both sides must encode these to exactly these strings and decode them back. Each storage line is a single-storage string (see invite-vectors.json, drive-invites.json) with &i=<storage code>.",
+  "vectors": [
+    {
+      "id": "k3v9q2x8",
+      "name": "Моя музыка",
+      "main": "r2main01",
+      "storages": [
+        {
+          "id": "r2main01",
+          "text": "melobox:r2?v=1&e=https%3A%2F%2F0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com&b=melobox-music&k=fedcba9876543210fedcba9876543210&s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "id": "b2second",
+          "text": "melobox:r2?v=1&e=https%3A%2F%2Fs3.us-east-005.backblazeb2.com&b=melobox-music-2&k=005f00d0000000000000000001&s=K005testSecretKeyForTheVectors"
+        },
+        {
+          "id": "yadisk77",
+          "text": "melobox:yadisk?v=1&t=y0_AgAAAAB4ZXN0&x=1798761600&a=music.lover"
+        }
+      ],
+      "encoded": "melobox:collection?v=1&c=k3v9q2x8&m=r2main01&n=%D0%9C%D0%BE%D1%8F%20%D0%BC%D1%83%D0%B7%D1%8B%D0%BA%D0%B0\nmelobox:r2?v=1&e=https%3A%2F%2F0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com&b=melobox-music&k=fedcba9876543210fedcba9876543210&s=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&i=r2main01\nmelobox:r2?v=1&e=https%3A%2F%2Fs3.us-east-005.backblazeb2.com&b=melobox-music-2&k=005f00d0000000000000000001&s=K005testSecretKeyForTheVectors&i=b2second\nmelobox:yadisk?v=1&t=y0_AgAAAAB4ZXN0&x=1798761600&a=music.lover&i=yadisk77"
+    },
+    {
+      "id": "mom00001",
+      "storages": [
+        {
+          "id": "od000001",
+          "text": "melobox:onedrive?v=1&r=M.C123_BAY.0.U.-Ctest&c=11111111-2222-3333-4444-555555555555&a=Road%20trip"
+        }
+      ],
+      "encoded": "melobox:collection?v=1&c=mom00001\nmelobox:onedrive?v=1&r=M.C123_BAY.0.U.-Ctest&c=11111111-2222-3333-4444-555555555555&a=Road%20trip&i=od000001"
+    }
+  ]
+}

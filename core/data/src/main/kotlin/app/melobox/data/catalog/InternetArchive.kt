@@ -11,8 +11,12 @@ import org.json.JSONObject
  */
 class InternetArchive(private val fetch: suspend (String) -> String) {
 
-    /** Most downloaded albums; [query] and [tag] narrow them down. */
-    suspend fun albums(query: String? = null, tag: String? = null, limit: Int = 12): List<CatalogAlbum> {
+    /** Most downloaded albums; [query] and [tag] narrow them down. [page] counts from 1. */
+    suspend fun albums(query: String? = null, tag: String? = null, limit: Int = 12, page: Int = 1): List<CatalogAlbum> =
+        albumPage(query, tag, limit, page).first
+
+    /** One page of [albums] and whether the search has more after it. */
+    suspend fun albumPage(query: String? = null, tag: String? = null, limit: Int = 12, page: Int = 1): Pair<List<CatalogAlbum>, Boolean> {
         val q = buildString {
             append("mediatype:audio AND (collection:netlabels OR collection:etree)")
             append(" AND (licenseurl:*creativecommons.org* )")
@@ -21,8 +25,9 @@ class InternetArchive(private val fetch: suspend (String) -> String) {
         }
         val fields = listOf("identifier", "title", "creator", "licenseurl", "year", "date")
         val url = "$BASE/advancedsearch.php?q=${enc(q)}" + fields.joinToString("") { "&fl%5B%5D=$it" } +
-            "&sort%5B%5D=downloads+desc&rows=$limit&output=json"
-        return parseSearch(fetch(url))
+            "&sort%5B%5D=downloads+desc&rows=$limit&page=$page&output=json"
+        val json = fetch(url)
+        return parseSearch(json) to (page.toLong() * limit < totalOf(json))
     }
 
     suspend fun albumTracks(albumId: String, format: CatalogFormat = CatalogFormat.MP3): List<CatalogTrack> =
@@ -46,6 +51,9 @@ class InternetArchive(private val fetch: suspend (String) -> String) {
         private fun yearOf(o: JSONObject) = (o.text("year") ?: o.text("date"))?.take(4)?.toIntOrNull()
 
         fun artwork(identifier: String) = "$BASE/services/img/$identifier"
+
+        /** How many items the whole search found. */
+        fun totalOf(json: String): Long = runCatching { JSONObject(json).getJSONObject("response").getLong("numFound") }.getOrDefault(0L)
 
         fun parseSearch(json: String): List<CatalogAlbum> {
             val docs = runCatching { JSONObject(json).getJSONObject("response").getJSONArray("docs") }.getOrNull() ?: return emptyList()

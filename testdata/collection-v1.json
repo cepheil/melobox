@@ -1,0 +1,46 @@
+{
+ "format": 1,
+ "updated": "2026-12-16T12:00:00Z",
+ "playlists": [
+  {
+   "id": "spotify:liked:Liked Songs",
+   "name": "Liked Songs",
+   "source": "spotify",
+   "kind": "liked",
+   "tracks": [
+    {
+     "artist": "Кино",
+     "title": "Группа крови",
+     "album": "Группа крови",
+     "key": "Music/Кино/Группа крови/01 Группа крови.flac",
+     "store": "r2main01"
+    }
+   ]
+  },
+  {
+   "id": "spotify::Лето 2025",
+   "name": "Лето 2025",
+   "source": "spotify",
+   "tracks": [
+    {
+     "artist": "Radiohead",
+     "title": "Paranoid Android - Remastered",
+     "album": "OK Computer",
+     "key": "Music/Radiohead/OK Computer/02 Paranoid Android.mp3",
+     "store": "b2second"
+    },
+    {
+     "artist": "Portishead",
+     "title": "Glory Box",
+     "album": "Dummy"
+    },
+    {
+     "artist": "Local Artist",
+     "title": "Demo & Song",
+     "album": "Tapes",
+     "durationMs": 187000
+    }
+   ]
+  }
+ ]
+}

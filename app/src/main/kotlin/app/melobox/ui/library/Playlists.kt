@@ -93,6 +93,7 @@ private fun IconTile(icon: Int, tint: Color, background: Color) {
 fun PlaylistsTab(container: AppContainer, nav: Navigator, match: TextMatch = TextMatch.of("")) {
     val db = container.database
     val playlists by remember { db.playlistDao().observePlaylists() }.collectAsState(initial = emptyList())
+    val cloudPlaylists by remember { db.cloudPlaylistDao().observePlaylists() }.collectAsState(initial = emptyList())
     val favoriteCount by remember { db.userDataDao().observeFavoriteCount() }.collectAsState(initial = 0)
     val dislikeCount by remember { db.userDataDao().observeDislikeCount() }.collectAsState(initial = 0)
     val scope = rememberCoroutineScope()
@@ -134,6 +135,7 @@ fun PlaylistsTab(container: AppContainer, nav: Navigator, match: TextMatch = Tex
                 onClick = { nav.push(Route.Playlist(p.id)) },
             )
         }
+        items(cloudPlaylists.filter { match.matches(it.name) }, key = { "cloud" + it.id }) { p -> CloudPlaylistRowItem(p, nav) }
     }
 
     if (creating) {

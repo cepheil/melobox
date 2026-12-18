@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -97,7 +98,7 @@ class MigrationTest {
 
             // Gone from the bucket too: removing the download makes it unavailable, not deleted.
             db.trackDao().markDownloaded(9, "file:///music/9.flac")
-            db.cloudObjectDao().delete(listOf("Кино/01.flac"))
+            db.cloudObjectDao().delete(listOf("legacy00/Кино/01.flac")) // opened at the latest version: keys carry the storage
             db.trackDao().markNotDownloaded(listOf(9))
             assertEquals(false, db.trackDao().get(9)!!.available)
             assertTrue(db.userDataDao().get(9)!!.favorite)
@@ -235,6 +236,85 @@ class MigrationTest {
             )
             val id = db.catalogDao().addToLibrary(db.trackDao(), listOf(c), now = 1).single()
             assertEquals(app.melobox.model.TrackSource.CATALOG, db.trackDao().get(id)!!.source)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun v7ToV8AddsCloudPlaylistsAndKeepsUserData() = runTest {
+        helper.createDatabase(name, 7).apply {
+            execSQL(
+                "INSERT INTO track (id, source, cloud_key, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (7, 'CLOUD', 'Кино/01.mp3', 'Кукушка', 400000, 0, 0, 1, 'кукушка')",
+            )
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at, disliked, disliked_changed_at) VALUES (7, 1, 123, 0, 0)")
+            execSQL("INSERT INTO playlist (id, name, created_at, updated_at) VALUES (1, 'Вечер', 0, 0)")
+            execSQL("INSERT INTO playlist_entry (id, playlist_id, track_id, position) VALUES (1, 1, 7, 0)")
+            close()
+        }
+
+        // Validates the migrated schema against the exported 8.json.
+        helper.runMigrationsAndValidate(name, 8, true, Migrations.MIGRATION_7_8).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertTrue(db.userDataDao().get(7)!!.favorite)
+            assertEquals(listOf(7L), db.playlistDao().getTrackIds(1))
+            db.cloudPlaylistDao().replaceAll(
+                "c",
+                listOf(
+                    CloudPlaylistEntity(cloudId = "spotify::Лето", name = "Лето", source = "spotify", position = 0) to
+                        listOf(CloudPlaylistItemEntity(playlistId = 0, position = 0, title = "Кукушка", cloudKey = "legacy00/Кино/01.mp3")),
+                ),
+            )
+            val p = db.cloudPlaylistDao().observePlaylists().first().single()
+            assertEquals(0, p.missing)
+            assertEquals(7L, db.cloudPlaylistDao().observeItems(p.id).first().single().track?.id)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun v8ToV9PutsTheOldStorageInFrontOfCloudKeysAndKeepsUserData() = runTest {
+        helper.createDatabase(name, 8).apply {
+            execSQL(
+                "INSERT INTO track (id, source, cloud_key, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (7, 'CLOUD', 'Кино/01.mp3', 'Кукушка', 400000, 0, 0, 1, 'кукушка')",
+            )
+            execSQL(
+                "INSERT INTO track (id, source, media_store_id, local_uri, title, duration_ms, date_added, date_modified, available, title_key) " +
+                    "VALUES (8, 'MEDIASTORE', 5, 'content://x', 'Local', 1000, 0, 0, 1, 'local')",
+            )
+            execSQL("INSERT INTO cloud_object (`key`, etag, size, last_modified, track_id) VALUES ('Кино/01.mp3', 'e', 1, 0, 7)")
+            execSQL("INSERT INTO track_user_data (track_id, favorite, favorite_changed_at, disliked, disliked_changed_at) VALUES (7, 1, 123, 0, 0)")
+            execSQL("INSERT INTO playlist (id, name, created_at, updated_at) VALUES (1, 'Вечер', 0, 0)")
+            execSQL("INSERT INTO playlist_entry (id, playlist_id, track_id, position) VALUES (1, 1, 7, 0)")
+            execSQL("INSERT INTO cloud_playlist (id, cloud_id, name, source, kind, position) VALUES (3, 'spotify::Лето', 'Лето', 'spotify', NULL, 0)")
+            execSQL("INSERT INTO cloud_playlist_item (id, playlist_id, position, title, cloud_key) VALUES (1, 3, 0, 'Кукушка', 'Кино/01.mp3')")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(name, 9, true, Migrations.MIGRATION_8_9).close()
+
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), MeloboxDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals("legacy00/Кино/01.mp3", db.trackDao().get(7)!!.cloudKey)
+            assertNull(db.trackDao().get(8)!!.cloudKey)
+            assertEquals(listOf("legacy00/Кино/01.mp3"), db.cloudObjectDao().getAll().map { it.key })
+            assertTrue(db.userDataDao().get(7)!!.favorite)
+            assertEquals(listOf(7L), db.playlistDao().getTrackIds(1))
+            val p = db.cloudPlaylistDao().observePlaylists().first().single()
+            assertEquals("legacy00", p.collection)
+            assertEquals(3L, p.id)
+            assertEquals(7L, db.cloudPlaylistDao().observeItems(3).first().single().track?.id)
         } finally {
             db.close()
         }

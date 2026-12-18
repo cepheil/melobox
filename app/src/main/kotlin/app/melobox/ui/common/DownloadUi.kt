@@ -71,6 +71,8 @@ data class TrackMarks(
     val hidden: Set<Long> = emptySet(),
     /** A shown track that has such a hidden copy, and where that copy is. */
     val otherCopy: Map<Long, TrackSource> = emptyMap(),
+    /** Letter badges of other people's collections (family access). */
+    val badges: CollectionBadges = CollectionBadges(),
 ) {
     fun isCached(t: TrackEntity) = t.source == TrackSource.CLOUD && t.cloudKey in cachedKeys
     fun isMissing(t: TrackEntity) = t.source == TrackSource.DOWNLOADED && t.id in missing

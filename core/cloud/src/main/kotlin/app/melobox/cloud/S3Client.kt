@@ -12,13 +12,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.w3c.dom.Element
 
-/** Where the user's music lives. [endpoint] is "https://<account id>.r2.cloudflarestorage.com". */
+/**
+ * Where the user's music lives: a bucket of an S3-compatible storage. [endpoint] is e.g.
+ * "https://<account id>.r2.cloudflarestorage.com" or "https://s3.us-west-004.backblazeb2.com";
+ * the signing [region] follows from it ([S3Endpoints]).
+ */
 data class R2Config(
     val endpoint: String,
     val bucket: String,
     val accessKey: String,
     val secretKey: String,
-    val region: String = "auto",
+    val region: String = S3Endpoints.region(endpoint),
 ) {
     override fun toString() = "R2Config(endpoint=$endpoint, bucket=$bucket, accessKey=$accessKey, secretKey=***)"
 }
@@ -45,7 +49,10 @@ fun interface HttpTransport {
     fun execute(request: HttpRequest): HttpResponse
 }
 
-data class HttpRequest(val method: String, val url: String, val headers: Map<String, String>)
+/** [body] only for a form POST (renewing a sign-in token); everything else is a GET or HEAD. */
+data class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: ByteArray? = null) {
+    override fun toString() = "HttpRequest($method $url)" // headers may hold a token
+}
 
 class HttpResponse(val code: Int, val headers: Map<String, String>, val body: ByteArray)
 

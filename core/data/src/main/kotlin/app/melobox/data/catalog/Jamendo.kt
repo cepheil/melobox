@@ -11,8 +11,8 @@ import org.json.JSONObject
 class Jamendo(private val clientId: String, private val fetch: suspend (String) -> String) {
 
     /** Popular this week; [tag] limits to a genre ("electronic", "lofi"). */
-    suspend fun popularTracks(tag: String? = null, format: CatalogFormat = CatalogFormat.MP3, limit: Int = 30) =
-        parseTracks(fetch(tracksUrl(format, limit, "order" to "popularity_week", "tags" to tag)))
+    suspend fun popularTracks(tag: String? = null, format: CatalogFormat = CatalogFormat.MP3, limit: Int = 30, offset: Int = 0) =
+        parseTracks(fetch(tracksUrl(format, limit, "order" to "popularity_week", "tags" to tag, "offset" to offset.takeIf { it > 0 }?.toString())))
 
     suspend fun searchTracks(query: String, tag: String? = null, format: CatalogFormat = CatalogFormat.MP3, limit: Int = 50) =
         parseTracks(fetch(tracksUrl(format, limit, "search" to query.trim(), "tags" to tag, "order" to "relevance")))
@@ -21,10 +21,22 @@ class Jamendo(private val clientId: String, private val fetch: suspend (String) 
         parseTracks(fetch(tracksUrl(format, 100, "album_id" to albumId.removePrefix(PREFIX))))
             .sortedBy { it.trackNumber ?: Int.MAX_VALUE }
 
-    suspend fun popularAlbums(limit: Int = 12) = parseAlbums(fetch(albumsUrl(limit, "order" to "popularity_week")))
+    suspend fun popularAlbums(limit: Int = 12, offset: Int = 0) =
+        parseAlbums(fetch(albumsUrl(limit, "order" to "popularity_week", "offset" to offset.takeIf { it > 0 }?.toString())))
 
-    suspend fun searchAlbums(query: String, limit: Int = 12) =
-        parseAlbums(fetch(albumsUrl(limit, "namesearch" to query.trim(), "order" to "popularity_total")))
+    suspend fun searchAlbums(query: String, limit: Int = 12, offset: Int = 0) =
+        parseAlbums(fetch(albumsUrl(limit, "namesearch" to query.trim(), "order" to "popularity_total", "offset" to offset.takeIf { it > 0 }?.toString())))
+
+    /**
+     * Albums of a genre: Jamendo has no genre filter for albums, so they come from that genre's
+     * popular tracks ([offset] counts tracks). Callers drop albums they have already shown.
+     */
+    suspend fun genreAlbums(tag: String, limit: Int = 50, offset: Int = 0): Pair<List<CatalogAlbum>, Boolean> {
+        val tracks = popularTracks(tag, CatalogFormat.MP3, limit, offset)
+        val albums = tracks.filter { it.albumId != null }.distinctBy { it.albumId }
+            .map { CatalogAlbum(it.albumId!!, it.album ?: it.title, it.artist, it.year, null, it.artworkUrl, null) }
+        return albums to (tracks.size >= limit)
+    }
 
     private fun tracksUrl(format: CatalogFormat, limit: Int, vararg q: Pair<String, String?>) = url(
         "tracks", limit,

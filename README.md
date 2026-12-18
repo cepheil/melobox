@@ -27,7 +27,7 @@
 
 ## What it does
 
-- **Your cloud, your files.** FLAC and ALAC live in your own [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket (10 GB free, then $0.015 per GB a month, downloads free). Stream them, or download to the phone.
+- **Your cloud, your files.** FLAC and ALAC live in your own [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket (10 GB free, then $0.0185 per GB a month, downloads free). Stream them, or download to the phone.
 - **Small on the phone.** Downloads are converted to Opus 160 on the device as they arrive — about seven times smaller than FLAC — or kept as the original.
 - **Read-only key.** The phone only ever gets a read-only key: it can't delete anything in your bucket. Keys are encrypted on the device. Connect by scanning a QR code from [melobox.app/connect](https://melobox.app/connect), a page that works entirely in your browser.
 - **Plays what you have.** FLAC, ALAC (decoded bit-exact even where Android can't), MP3, AAC, Ogg Vorbis, Opus, WAV — and the music already on the phone, in the same library.
@@ -39,6 +39,8 @@
 ## Download
 
 APKs are on the [Releases](https://github.com/cepheil/melobox/releases) page. F-Droid is planned.
+
+The program for Windows (`melobox-windows-<version>.exe`, a beta for now) is on the same page, marked *Pre-release*. How to connect each storage (R2, Backblaze B2, Yandex Object Storage, Yandex Disk, Google Drive) and the phone: [desktop/STORAGES.md](desktop/STORAGES.md) or [melobox.app/storages](https://melobox.app/storages).
 
 Releases are built by CI from the tagged source in this repository and signed with the project key. Check an APK before installing:
 

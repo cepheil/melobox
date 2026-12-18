@@ -18,7 +18,8 @@ import java.io.File
 import java.io.IOException
 
 /**
- * A cloud track is queued as `melobox-cloud:<object key>`. The signed R2 URL is made only when
+ * A cloud track is queued as `melobox-cloud:<object key>`. The URL (a signed S3 URL, a drive's
+ * download link) is made only when
  * the player opens the track, so a queue restored days later still plays, and the cache is
  * keyed by the object, not by a URL that changes every time.
  */
@@ -30,10 +31,15 @@ object CloudUri {
     fun keyOf(uri: Uri): String? = if (uri.scheme == SCHEME) Uri.decode(uri.encodedSchemeSpecificPart) else null
 }
 
-/** What streaming needs from the app: the bucket account and the user's settings. */
+/** Where a cloud track is read from: a URL, plus headers when the cloud wants a token with it. */
+data class CloudSource(val url: String, val headers: Map<String, String> = emptyMap()) {
+    override fun toString() = "CloudSource($url)"
+}
+
+/** What streaming needs from the app: the cloud account and the user's settings. */
 interface StreamHost {
-    /** A signed GET URL for [key], or null when no cloud is connected. */
-    fun presignedUrl(key: String): String?
+    /** Where to read [key] from now (a signed URL, a drive's download link…), or null when no cloud is connected. */
+    fun cloudSource(key: String): CloudSource?
 
     /** False on mobile data when the user turned streaming over it off. */
     fun streamingAllowed(): Boolean
@@ -84,13 +90,14 @@ internal object CloudStreams {
         // https; cloud links below never do.
         val web = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(USER_AGENT)
         val local = DefaultDataSource.Factory(context, web)
-        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false)
+        // Drives' download links redirect to their storage hosts (https to https).
+        val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(false).setUserAgent(USER_AGENT)
         val resolving = ResolvingDataSource.Factory(http) { spec ->
             val key = CloudUri.keyOf(spec.uri) ?: return@Factory spec
             if (host == null) throw StreamBlockedException(StreamBlockedException.Reason.NOT_CONNECTED)
             if (!host.streamingAllowed()) throw StreamBlockedException(StreamBlockedException.Reason.MOBILE_DATA)
-            val url = host.presignedUrl(key) ?: throw StreamBlockedException(StreamBlockedException.Reason.NOT_CONNECTED)
-            spec.withUri(Uri.parse(url))
+            val src = host.cloudSource(key) ?: throw StreamBlockedException(StreamBlockedException.Reason.NOT_CONNECTED)
+            spec.withUri(Uri.parse(src.url)).withAdditionalHeaders(src.headers)
         }
         val maxBytes = host?.cacheBytes ?: 0
         val cloud: DataSource.Factory = if (maxBytes <= 0) resolving else CacheDataSource.Factory()

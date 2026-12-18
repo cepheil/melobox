@@ -245,6 +245,9 @@ fun TrackCover(t: TrackEntity) {
             t.source == TrackSource.CATALOG -> R.drawable.ic_cloud to R.string.cd_from_catalog
             else -> null to null
         }
+        marks.badges.forKey(t.cloudKey)?.let { b ->
+            CollectionBadgeDot(b, Modifier.align(Alignment.TopStart).offset(x = (-4).dp, y = (-4).dp), size = 16.dp)
+        }
         if (badge != null) {
             Surface(
                 shape = CircleShape,

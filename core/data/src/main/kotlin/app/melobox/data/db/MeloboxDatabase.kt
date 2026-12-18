@@ -25,8 +25,10 @@ import app.melobox.data.radio.RadioStationEntity
         DownloadTaskEntity::class,
         RadioStationEntity::class,
         CatalogTrackEntity::class,
+        CloudPlaylistEntity::class,
+        CloudPlaylistItemEntity::class,
     ],
-    version = 7,
+    version = 9,
     exportSchema = true,
 )
 abstract class MeloboxDatabase : RoomDatabase() {
@@ -38,6 +40,7 @@ abstract class MeloboxDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun radioDao(): RadioDao
     abstract fun catalogDao(): CatalogDao
+    abstract fun cloudPlaylistDao(): CloudPlaylistDao
 
     companion object {
         const val FILE_NAME = "melobox.db"

@@ -28,6 +28,8 @@ func main() {
 		// Brand "ink" color: no white flash before the page paints.
 		BackgroundColour: &options.RGBA{R: 11, G: 10, B: 20, A: 1},
 		OnStartup:        app.startup,
+		// Folders dropped on the window arrive in App.startup's OnFileDrop.
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true, DisableWebViewDrop: true},
 		Bind:             []interface{}{app},
 		Windows: &windows.Options{
 			Theme: windows.SystemDefault,

@@ -115,6 +115,17 @@ abstract class TrackDao {
     @Query("SELECT id FROM track WHERE cloud_key = :key")
     abstract suspend fun idByCloudKey(key: String): Long?
 
+    /** Hides the cloud tracks of one storage ([prefix] is "<storage code>/"); downloads stay. */
+    @Query("UPDATE track SET available = 0 WHERE source = 'CLOUD' AND substr(cloud_key, 1, length(:prefix)) = :prefix")
+    abstract suspend fun setUnavailableByCloudPrefix(prefix: String)
+
+    /** Available cloud tracks per storage code. */
+    @Query(
+        "SELECT substr(cloud_key, 1, instr(cloud_key, '/') - 1) AS store, COUNT(*) AS tracks FROM track " +
+            "WHERE available AND cloud_key IS NOT NULL GROUP BY store",
+    )
+    abstract fun observeCloudCountsByStore(): Flow<List<StoreCount>>
+
     @Query("SELECT COUNT(*) FROM track WHERE available AND cloud_key IS NOT NULL")
     abstract fun observeCloudCount(): Flow<Int>
 
@@ -192,3 +203,5 @@ abstract class TrackDao {
     )
     protected abstract fun searchMatch(match: String, limit: Int): Flow<List<TrackEntity>>
 }
+
+data class StoreCount(val store: String, val tracks: Int)

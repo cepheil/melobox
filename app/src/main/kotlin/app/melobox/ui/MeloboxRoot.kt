@@ -1,6 +1,7 @@
 package app.melobox.ui
 
 import app.melobox.ui.explore.CatalogAlbumScreen
+import app.melobox.ui.common.CollectionBadges
 import app.melobox.ui.common.HiddenCopies
 import app.melobox.ui.common.UpdateBar
 import androidx.compose.ui.unit.sp
@@ -69,6 +70,7 @@ import app.melobox.ui.library.ArtistScreen
 import app.melobox.ui.library.LibraryScreen
 import app.melobox.ui.theme.Appearance
 import app.melobox.ui.library.PlaylistScreen
+import app.melobox.ui.library.CloudPlaylistScreen
 import app.melobox.ui.player.MiniPlayer
 import app.melobox.ui.player.PlayerScreen
 import app.melobox.ui.explore.ExploreScreen
@@ -139,6 +141,7 @@ private fun PermissionScreen(onGrant: () -> Unit) {
 @Composable
 private fun MainScreen(container: AppContainer) {
     val nav = rememberNavigator()
+    val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val appearance = container.appearance.collectAsState().value ?: Appearance()
     // Demo build: screens opened by adb for screenshots (no-op otherwise).
     // Full build: once a day, is there a newer release? (App scope: a screen change mustn't cut it.)
@@ -220,12 +223,23 @@ private fun MainScreen(container: AppContainer) {
           LaunchedEffect(disliked) { Dislikes.ids = disliked }
           val duplicates by container.duplicates.collectAsState()
           LaunchedEffect(duplicates) { HiddenCopies.ids = duplicates.hidden }
-          val marks = remember(queued, cached, missing, disliked, duplicates) {
-              TrackMarks(queued, cached, missing, disliked, duplicates.hidden, duplicates.otherCopy)
+          val collections by container.cloud.collections.collectAsState()
+          val badges = remember(collections) { CollectionBadges(collections) }
+          val marks = remember(queued, cached, missing, disliked, duplicates, badges) {
+              TrackMarks(queued, cached, missing, disliked, duplicates.hidden, duplicates.otherCopy, badges)
           }
           val askQuality by QualityPrompt.pending.collectAsState()
           askQuality?.let { QualityDialog(container, it) { QualityPrompt.pending.value = null } }
+          // Each back-stack entry keeps its saved state, so going back returns to the same tab,
+          // filter and scroll position; entries that leave the stack forget theirs.
+          val keys = nav.keys
+          val known = remember { HashSet<String>() }
+          LaunchedEffect(keys) {
+              (known - keys.toSet()).forEach(screens::removeState)
+              known.clear(); known.addAll(keys)
+          }
           CompositionLocalProvider(LocalBottomBarPadding provides if (glass) bottom else 0.dp, LocalTrackMarks provides marks) {
+           screens.SaveableStateProvider(keys.last()) {
             when (val r = nav.current) {
                 Route.Library -> LibraryScreen(container, nav, showTopActions = !appearance.bottomNav)
                 Route.Explore -> ExploreScreen(container, nav)
@@ -246,9 +260,11 @@ private fun MainScreen(container: AppContainer) {
                 is Route.Album -> AlbumScreen(container, nav, r)
                 is Route.Artist -> ArtistScreen(container, nav, r)
                 is Route.Playlist -> PlaylistScreen(container, nav, r)
+                is Route.CloudPlaylist -> CloudPlaylistScreen(container, nav, r)
                 is Route.CatalogAlbum -> CatalogAlbumScreen(container, nav, r)
                 Route.Player -> Unit
             }
+           }
           }
         }
     }

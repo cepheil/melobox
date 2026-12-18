@@ -13,6 +13,7 @@ import androidx.room.Upsert
  */
 @Entity(tableName = "cloud_object")
 data class CloudObjectEntity(
+    /** "<storage code>/<path>", see CloudKeys. */
     @PrimaryKey val key: String,
     val etag: String,
     val size: Long,
@@ -26,6 +27,17 @@ data class CloudObjectEntity(
 interface CloudObjectDao {
     @Query("SELECT * FROM cloud_object")
     suspend fun getAll(): List<CloudObjectEntity>
+
+    /** The objects of one storage: [prefix] is "<storage code>/". */
+    @Query("SELECT * FROM cloud_object WHERE substr(`key`, 1, length(:prefix)) = :prefix")
+    suspend fun getByPrefix(prefix: String): List<CloudObjectEntity>
+
+    @Query("DELETE FROM cloud_object WHERE substr(`key`, 1, length(:prefix)) = :prefix")
+    suspend fun deleteByPrefix(prefix: String)
+
+    /** Which of [keys] are known (a blocking call for the player's loader thread). */
+    @Query("SELECT `key` FROM cloud_object WHERE `key` IN (:keys)")
+    fun knownKeys(keys: List<String>): List<String>
 
     @Upsert
     suspend fun upsert(objects: List<CloudObjectEntity>)

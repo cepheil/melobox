@@ -1,5 +1,6 @@
 package app.melobox.catalog
 
+import app.melobox.data.catalog.Catalog
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -59,6 +60,9 @@ object CatalogNowPlaying {
     @Volatile var tracks: Map<String, CatalogTrack> = emptyMap()
 }
 
+/** A page of "all albums" and whether more follow. */
+data class AlbumPage(val albums: List<CatalogAlbum>, val more: Boolean)
+
 /** What the Catalogs tab shows: albums on top, tracks below. */
 data class CatalogPage(val albums: List<CatalogAlbum>, val tracks: List<CatalogTrack>)
 
@@ -88,6 +92,7 @@ class Catalogs(
     private val archive = InternetArchive(get)
     private val pages = HashMap<String, CatalogPage>()
     private val albums = HashMap<String, List<CatalogTrack>>()
+    private val albumPages = HashMap<String, AlbumPage>()
 
     init {
         scope.launch {
@@ -101,9 +106,16 @@ class Catalogs(
     /** Catalog id → library track id. */
     val inLibrary: Flow<Map<String, Long>> = db.catalogDao().observeInLibrary().map { l -> l.associate { it.catalogId to it.trackId } }
 
+    @Volatile private var lastFormat: CatalogFormat? = null
+
+    /** [page] if it is already loaded (in the format last used), without waiting. */
+    fun cachedPage(query: String, tag: String?): CatalogPage? =
+        lastFormat?.let { pages["${query.trim().lowercase()}|$tag|$it"] }
+
     /** Popular albums and tracks, or what matches [query] / [tag]. Albums from both catalogs, interleaved. */
     suspend fun page(query: String, tag: String?): CatalogPage {
         val format = settings.format.first()
+        lastFormat = format
         val key = "${query.trim().lowercase()}|$tag|$format"
         pages[key]?.let { return it }
         val page = coroutineScope {
@@ -129,6 +141,40 @@ class Catalogs(
         }
         pages[key] = page
         return page
+    }
+
+    /**
+     * One page (from 0) of all albums for [query] / [tag], from [source] or both catalogs interleaved,
+     * and whether there are more. A page may repeat albums of earlier ones (genre albums come from
+     * tracks): the caller drops those.
+     */
+    suspend fun albumPage(query: String, tag: String?, source: Catalog?, page: Int): AlbumPage {
+        val key = "${query.trim().lowercase()}|$tag|$source|$page"
+        albumPages[key]?.let { return it }
+        val q = query.trim()
+        val result = coroutineScope {
+            val j = async {
+                if (source == Catalog.ARCHIVE) emptyList<CatalogAlbum>() to false
+                else when {
+                    q.isNotEmpty() -> jamendo.searchAlbums(q, PAGE, page * PAGE).let { it to (it.size >= PAGE) }
+                    tag != null -> jamendo.genreAlbums(tag, 50, page * 50)
+                    else -> jamendo.popularAlbums(PAGE, page * PAGE).let { it to (it.size >= PAGE) }
+                }
+            }
+            val a = async {
+                if (source == Catalog.JAMENDO) emptyList<CatalogAlbum>() to false
+                else archive.albumPage(q.ifEmpty { null }, tag, PAGE, page + 1)
+            }
+            // One catalog failing shouldn't hide the other; both failing is an error for the caller.
+            val jr = runCatching { j.await() }
+            val ar = runCatching { a.await() }
+            if (jr.isFailure && ar.isFailure) throw jr.exceptionOrNull()!!
+            val (jl, jm) = jr.getOrDefault(emptyList<CatalogAlbum>() to false)
+            val (al, am) = ar.getOrDefault(emptyList<CatalogAlbum>() to false)
+            AlbumPage(interleave(jl, al), jm || am)
+        }
+        albumPages[key] = result
+        return result
     }
 
     suspend fun albumTracks(albumId: String): List<CatalogTrack> {
@@ -163,5 +209,7 @@ class Catalogs(
 
     private companion object {
         const val USER_AGENT = "Melobox (+https://melobox.app)"
+        /** Albums per catalog per page. */
+        const val PAGE = 12
     }
 }

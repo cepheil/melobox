@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"melobox.app/desktop/internal/s3"
 )
 
 const prefix = "melobox:r2?"
@@ -25,6 +27,9 @@ var (
 	hex32  = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
 	hex64  = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 	bucket = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
+	// S3 bucket naming (B2, Yandex and others also allow dots).
+	anyBucket = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	keyChars  = regexp.MustCompile(`^[\x21-\x7e]{3,128}$`)
 )
 
 // ParseEndpoint accepts an account ID, the account S3 URL or the bucket S3 URL as Cloudflare
@@ -51,15 +56,28 @@ func ParseEndpoint(input string) (endpoint, bucketFromURL string, err error) {
 	return "https://" + strings.ToLower(u.Host), b, nil
 }
 
-// Validate checks the shapes the phone expects (32/64 hex keys, R2 bucket naming).
+// Validate checks the fields before connecting. R2 keys have a fixed shape (32 / 64 hex
+// characters), so a mistake there gets a precise message; other storages (B2, Yandex…) have keys
+// of their own shapes and only obvious mistakes are caught.
 func (c Config) Validate() error {
+	if s3.IsR2(c.Endpoint) {
+		switch {
+		case !bucket.MatchString(c.Bucket):
+			return errors.New("bucket: lowercase letters, digits and hyphens, 3–63 characters")
+		case !hex32.MatchString(c.AccessKey):
+			return errors.New("Access Key ID is 32 characters (0–9, a–f)")
+		case !hex64.MatchString(c.SecretKey):
+			return errors.New("Secret Access Key is 64 characters (0–9, a–f)")
+		}
+		return nil
+	}
 	switch {
-	case !bucket.MatchString(c.Bucket):
-		return errors.New("bucket: lowercase letters, digits and hyphens, 3–63 characters")
-	case !hex32.MatchString(c.AccessKey):
-		return errors.New("Access Key ID is 32 characters (0–9, a–f)")
-	case !hex64.MatchString(c.SecretKey):
-		return errors.New("Secret Access Key is 64 characters (0–9, a–f)")
+	case !anyBucket.MatchString(c.Bucket):
+		return errors.New("bucket: lowercase letters, digits, dots and hyphens, 3–63 characters")
+	case !keyChars.MatchString(c.AccessKey):
+		return errors.New("Access Key ID: 3–128 characters without spaces")
+	case !keyChars.MatchString(c.SecretKey) || len(c.SecretKey) < 8:
+		return errors.New("Secret Access Key: 8–128 characters without spaces")
 	}
 	return nil
 }

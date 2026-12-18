@@ -27,6 +27,7 @@ import app.melobox.cloud.OkHttpTransport
 import app.melobox.data.StoragePaths
 import app.melobox.data.cloud.ArtworkStore
 import app.melobox.data.cloud.CloudAccountStore
+import app.melobox.data.cloud.CloudPlaylistSync
 import app.melobox.data.cloud.CloudScanner
 import java.io.File
 import app.melobox.data.db.MeloboxDatabase
@@ -89,7 +90,7 @@ class AppContainer(private val appContext: Context) {
         ArtworkStore(File(appContext.noBackupFilesDir, StoragePaths.ARTWORK_DIR), database.artworkDao())
     }
     val cloud: CloudLibrary by lazy {
-        CloudLibrary(appContext, database, cloudAccount, StreamSettings(appContext), httpTransport, CloudScanner(database, artworkStore), appScope)
+        CloudLibrary(appContext, database, cloudAccount, StreamSettings(appContext), httpTransport, CloudScanner(database, artworkStore), CloudPlaylistSync(database), appScope)
     }
     private val _cachedKeys = MutableStateFlow<Set<String>>(emptySet())
     /** Cloud tracks fully in the stream cache (play offline); see [refreshCachedKeys]. */

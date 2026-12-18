@@ -54,7 +54,20 @@ import app.melobox.R
 import app.melobox.cloud.R2Config
 import app.melobox.cloud.PastedValue
 import app.melobox.cloud.R2Endpoint
+import app.melobox.cloud.S3Endpoints
+import app.melobox.cloud.DriveLink
 import app.melobox.cloud.R2Invite
+import app.melobox.cloud.CollectionInvite
+import app.melobox.cloud.StorageLink
+import app.melobox.data.cloud.CloudScanState
+import app.melobox.ui.common.CollectionBadgeDot
+import app.melobox.ui.common.CollectionBadges
+import app.melobox.ui.common.displayName
+import app.melobox.ui.common.kindName
+import app.melobox.ui.common.label
+import androidx.compose.material3.AlertDialog
+import java.text.DateFormat
+import java.util.Date
 import app.melobox.cloud.S3Client
 import app.melobox.cloud.S3Exception
 import java.io.IOException
@@ -68,13 +81,17 @@ private sealed interface CheckResult {
     data class Failed(val message: Int, val detail: String? = null) : CheckResult
 }
 
-/** Settings → Cloud: connect a Cloudflare R2 bucket with a read-only key. */
+/**
+ * Settings → Cloud: the connected collections (the phone's own and other people's), and adding
+ * one by its QR code, by pasting it, or a bucket by hand.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
-    val store = container.cloudAccount
-    val saved by remember { store.config }.collectAsState(initial = null)
+    val collections by container.cloud.collections.collectAsState()
     val scope = rememberCoroutineScope()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<CollectionInvite?>(null) }
 
     var address by rememberSaveable { mutableStateOf("") }
     var bucket by rememberSaveable { mutableStateOf("") }
@@ -84,30 +101,19 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
     var showSecret by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<CheckResult?>(null) }
-    var editing by rememberSaveable { mutableStateOf(false) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
     var pasteNote by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
-    // Prefill the form from the saved account (except the secret) when editing it.
-    LaunchedEffect(saved, editing) {
-        saved?.takeIf { editing && address.isEmpty() }?.let {
-            address = it.endpoint
-            bucket = it.bucket
-            accessKey = it.accessKey
-        }
-    }
-
-    suspend fun check(cfg: R2Config): CheckResult = try {
-        val page = S3Client(cfg, container.httpTransport).list(maxKeys = 1)
-        CheckResult.Ok(page.objects.isNotEmpty())
+    suspend fun check(link: StorageLink): CheckResult = try {
+        CheckResult.Ok(container.cloud.readerFor(link).probe())
     } catch (e: CancellationException) {
         throw e
     } catch (e: S3Exception) {
         when {
-            e.isAuth -> CheckResult.Failed(R.string.cloud_err_auth)
+            e.isAuth -> CheckResult.Failed(if (link is StorageLink.Drive) R.string.cloud_err_drive_auth else R.string.cloud_err_auth)
             e.isNoSuchBucket -> CheckResult.Failed(R.string.cloud_err_bucket)
             else -> CheckResult.Failed(R.string.cloud_err_other, e.message)
         }
@@ -117,19 +123,29 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
         CheckResult.Failed(R.string.cloud_err_other, e.message ?: e.javaClass.simpleName)
     }
 
-    /** Checks [cfg] and, when it works, saves it and fills the library. */
-    suspend fun connect(cfg: R2Config) {
+    /** Checks every storage of [invite] and, when they all work, saves it and fills the library. */
+    suspend fun connect(invite: CollectionInvite) {
         checking = true
-        result = check(cfg)
-        if (result is CheckResult.Ok) {
-            store.save(cfg)
+        var outcome: CheckResult = CheckResult.Ok(false)
+        for (link in invite.storages) {
+            when (val r = check(link)) {
+                is CheckResult.Ok -> if (r.hasFiles) outcome = r
+                is CheckResult.Failed -> { outcome = r.copy(detail = listOfNotNull(link.label(), r.detail).joinToString(" · ")); break }
+            }
+        }
+        result = outcome
+        if (outcome is CheckResult.Ok) {
             secret = ""
-            editing = false
+            adding = false
             address = ""; bucket = ""; accessKey = ""
-            // Fill the library right away: the user is waiting to see the music.
-            container.cloud.refresh()
+            // Fills the library right away: the user is waiting to see the music.
+            container.cloud.add(invite)
         }
         checking = false
+    }
+
+    fun use(invite: CollectionInvite) {
+        scope.launch { connect(invite) }
     }
 
     fun useInvite(invite: R2Invite) {
@@ -137,7 +153,7 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
         bucket = invite.config.bucket
         accessKey = invite.config.accessKey
         secret = invite.config.secretKey
-        scope.launch { connect(invite.config) }
+        CollectionInvite.decode(invite.encode())?.let(::use)
     }
 
     val notOurs = stringResource(R.string.cloud_scan_not_ours)
@@ -145,14 +161,14 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
         QrScanner(
             message = scanMessage,
             onCode = { text ->
-                val invite = R2Invite.decode(text)
+                val invite = CollectionInvite.decode(text)
                 if (invite == null) {
                     scanMessage = notOurs
                     false
                 } else {
                     scanning = false
                     scanMessage = null
-                    useInvite(invite)
+                    use(invite)
                     true
                 }
             },
@@ -179,6 +195,13 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         if (text.isNullOrBlank()) { pasteNote = pasteEmpty; return }
+        // The whole line copied from Melobox for Windows: a collection or a drive.
+        (if (R2Invite.looksLikeInvite(text)) null else CollectionInvite.decode(text))?.let { invite ->
+            use(invite)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) runCatching { clipboard?.clearPrimaryClip() }
+            pasteNote = pastedClearedFmt.format(pasteLabels.all)
+            return
+        }
         var secretPasted = false
         val what: String? = when (val v = PastedValue.classify(text)) {
             is PastedValue.Invite -> { secretPasted = true; useInvite(v.invite); pasteLabels.all }
@@ -214,22 +237,21 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.cd_back)) } },
         )
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = scrollEndPadding())) {
-            val connected = saved
-            if (connected != null && !editing) {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.cloud_connected), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.cloud_bucket_value, connected.bucket), style = MaterialTheme.typography.bodyMedium)
-                        Text(runCatching { URI(connected.endpoint).host }.getOrDefault(connected.endpoint), style = MaterialTheme.typography.bodySmall)
-                        Text(stringResource(R.string.cloud_key_value, connected.accessKey.take(6) + "…"), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            if (collections.isNotEmpty() && !adding) {
+                CollectionList(container, collections, onDisconnect = { asking = it })
+                Text(
+                    stringResource(R.string.cloud_collections_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { scope.launch { checking = true; result = check(connected); checking = false } }, enabled = !checking) {
-                        Text(stringResource(R.string.cloud_check))
+                    Button(onClick = { result = null; scanning = true }, enabled = !checking) {
+                        Icon(painterResource(R.drawable.ic_qr_scanner), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.cloud_add_qr))
                     }
-                    OutlinedButton(onClick = { editing = true; result = null }) { Text(stringResource(R.string.cloud_change)) }
-                    TextButton(onClick = { scope.launch { container.cloud.disconnect(); result = null } }) { Text(stringResource(R.string.cloud_disconnect)) }
+                    TextButton(onClick = { result = null; adding = true }) { Text(stringResource(R.string.cloud_add_other)) }
                 }
                 CloudLibrarySection(container)
             } else {
@@ -245,6 +267,7 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.cloud_qr_title), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.cloud_qr_sub), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.cloud_drives_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(onClick = { result = null; scanning = true }, enabled = !checking) {
                             Icon(painterResource(R.drawable.ic_qr_scanner), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -274,12 +297,23 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
                         R2Endpoint.parse(v)?.bucket?.let { if (bucket.isEmpty()) bucket = it }
                     },
                     label = { Text(stringResource(R.string.cloud_address)) },
-                    supportingText = { Text(stringResource(R.string.cloud_address_hint)) },
+                    supportingText = {
+                        // Which storage the address is, so a B2 or Yandex user sees it was understood.
+                        val provider = R2Endpoint.parse(address)?.endpoint?.let(S3Endpoints::provider)
+                        if (provider != null) {
+                            Text(stringResource(R.string.cloud_provider, provider, S3Endpoints.region(R2Endpoint.parse(address)!!.endpoint)))
+                        } else {
+                            Text(stringResource(R.string.cloud_address_hint))
+                        }
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(bucket, { bucket = it.trim() }, label = { Text(stringResource(R.string.cloud_bucket)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    bucket, { bucket = it.trim() }, label = { Text(stringResource(R.string.cloud_bucket)) },
+                    supportingText = { Text(stringResource(R.string.cloud_bucket_hint)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedTextField(accessKey, { accessKey = it.trim() }, label = { Text(stringResource(R.string.cloud_access_key)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = secret,
@@ -304,10 +338,10 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
                         enabled = ready && !checking,
                         onClick = {
                             val cfg = R2Config(parsed!!.endpoint, bucket, accessKey, secret)
-                            scope.launch { connect(cfg) }
+                            CollectionInvite.decode(R2Invite(cfg).encode())?.let(::use)
                         },
                     ) { Text(stringResource(R.string.cloud_check_save)) }
-                    if (editing) TextButton(onClick = { editing = false; result = null }) { Text(stringResource(R.string.cancel)) }
+                    if (adding) TextButton(onClick = { adding = false; result = null }) { Text(stringResource(R.string.cancel)) }
                 }
                 if (address.isNotBlank() && parsed == null) {
                     Text(stringResource(R.string.cloud_err_address), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -335,6 +369,75 @@ fun CloudScreen(container: AppContainer, onBack: () -> Unit) {
             }
         }
     }
+    asking?.let { c ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text(stringResource(R.string.cloud_collection_off_ask, c.displayName())) },
+            text = { Text(stringResource(R.string.cloud_collection_off_note)) },
+            confirmButton = {
+                TextButton(onClick = { asking = null; scope.launch { container.cloud.remove(c.id); result = null } }) {
+                    Text(stringResource(R.string.cloud_disconnect))
+                }
+            },
+            dismissButton = { TextButton(onClick = { asking = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** A card per connected collection: its badge, name, storages, tracks, copies and problems. */
+@Composable
+private fun CollectionList(container: AppContainer, collections: List<CollectionInvite>, onDisconnect: (CollectionInvite) -> Unit) {
+    val counts by remember { container.database.trackDao().observeCloudCountsByStore() }.collectAsState(initial = emptyList())
+    val state by container.cloud.scanner.state.collectAsState()
+    val report = (state as? CloudScanState.Done)?.report
+    val badges = remember(collections) { CollectionBadges(collections) }
+    val byStore = counts.associate { it.store to it.tracks }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (c in collections) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        badges.forCollectionOf(c)?.let { CollectionBadgeDot(it, size = 24.dp) }
+                        Text(c.displayName(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onDisconnect(c) }) { Text(stringResource(R.string.cloud_disconnect)) }
+                    }
+                    for (st in c.storages) {
+                        val failed = report?.failed?.get(st.id)
+                        Text(
+                            buildString {
+                                append(st.kindName()).append(" · ").append(st.label())
+                                if (st.id == c.main && c.storages.size > 1) append(" ★")
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (failed != null) {
+                            val msg = when {
+                                failed is S3Exception && failed.isAuth ->
+                                    if (st is StorageLink.Drive) R.string.cloud_err_drive_auth else R.string.cloud_err_auth
+                                failed is S3Exception && failed.isNoSuchBucket -> R.string.cloud_err_bucket
+                                failed is IOException -> R.string.cloud_err_network
+                                else -> R.string.cloud_err_other
+                            }
+                            Text(stringResource(msg), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        val yd = (st as? StorageLink.Drive)?.link as? DriveLink.YandexDisk
+                        if (yd != null && yd.expiresEpochSec > 0) {
+                            val until = DateFormat.getDateInstance(DateFormat.LONG).format(Date(yd.expiresEpochSec * 1000))
+                            Text(stringResource(R.string.cloud_token_until, until), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.cloud_scan_tracks, c.storages.sumOf { byStore[it.id] ?: 0 }),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    report?.copies?.get(c.id)?.takeIf { it > 0 }?.let { n ->
+                        Text(stringResource(R.string.cloud_collection_copies, n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Field names for the "Pasted: …" note, resolved once per composition. */
@@ -343,7 +446,7 @@ private class PasteLabels(val address: String, val addressAndBucket: String, val
 /** The Settings row that leads here. */
 @Composable
 fun CloudSettingsRow(container: AppContainer, onOpen: () -> Unit) {
-    val saved by remember { container.cloudAccount.config }.collectAsState(initial = null)
+    val collections by container.cloud.collections.collectAsState()
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -353,7 +456,8 @@ fun CloudSettingsRow(container: AppContainer, onOpen: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.cloud_r2), style = MaterialTheme.typography.bodyLarge)
             Text(
-                saved?.let { stringResource(R.string.cloud_row_connected, it.bucket) } ?: stringResource(R.string.cloud_row_not_connected),
+                if (collections.isEmpty()) stringResource(R.string.cloud_row_not_connected)
+                else stringResource(R.string.cloud_row_connected, collections.joinToString(", ") { it.displayName() }),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -1,0 +1,17 @@
+{
+  "about": "S3-compatible storages: the provider and the SigV4 signing region found from the endpoint. The phone (core/cloud S3EndpointsTest) and the desktop app (desktop/internal/s3) must both give exactly these answers. Unknown hosts sign for us-east-1 (MinIO and most others accept it).",
+  "vectors": [
+    { "endpoint": "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com", "provider": "Cloudflare R2", "region": "auto" },
+    { "endpoint": "https://0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com", "provider": "Cloudflare R2", "region": "auto" },
+    { "endpoint": "https://s3.us-west-004.backblazeb2.com", "provider": "Backblaze B2", "region": "us-west-004" },
+    { "endpoint": "https://S3.EU-Central-003.backblazeb2.com/", "provider": "Backblaze B2", "region": "eu-central-003" },
+    { "endpoint": "https://storage.yandexcloud.net", "provider": "Yandex Object Storage", "region": "ru-central1" },
+    { "endpoint": "https://s3.eu-central-2.wasabisys.com", "provider": "Wasabi", "region": "eu-central-2" },
+    { "endpoint": "https://s3.wasabisys.com", "provider": "Wasabi", "region": "us-east-1" },
+    { "endpoint": "https://fsn1.your-objectstorage.com", "provider": "Hetzner Object Storage", "region": "fsn1" },
+    { "endpoint": "https://s3.ru-1.storage.selcloud.ru", "provider": "Selectel", "region": "ru-1" },
+    { "endpoint": "https://s3.eu-west-1.amazonaws.com", "provider": "Amazon S3", "region": "eu-west-1" },
+    { "endpoint": "https://s3.amazonaws.com", "provider": "Amazon S3", "region": "us-east-1" },
+    { "endpoint": "https://minio.example.org:9000", "provider": null, "region": "us-east-1" }
+  ]
+}

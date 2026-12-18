@@ -69,5 +69,41 @@ object Migrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+    /** v8: playlists read from Melobox/collection.json in the cloud (read-only on the phone). */
+    val MIGRATION_7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `cloud_playlist` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `cloud_id` TEXT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `source` TEXT NOT NULL, `kind` TEXT, `position` INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_cloud_playlist_cloud_id` ON `cloud_playlist` (`cloud_id`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `cloud_playlist_item` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `playlist_id` INTEGER NOT NULL, " +
+                    "`position` INTEGER NOT NULL, `title` TEXT NOT NULL, `artist` TEXT, `album` TEXT, `duration_ms` INTEGER, `cloud_key` TEXT, " +
+                    "FOREIGN KEY(`playlist_id`) REFERENCES `cloud_playlist`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_cloud_playlist_item_playlist_id_position` ON `cloud_playlist_item` (`playlist_id`, `position`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_cloud_playlist_item_cloud_key` ON `cloud_playlist_item` (`cloud_key`)")
+        }
+    }
+
+    /**
+     * v9: several storages in several collections. Cloud keys get the storage code in front
+     * ("<storage>/<path>", see CloudKeys); what was there belongs to the one storage the phone
+     * had, [CloudKeys.LEGACY]. Cloud playlists know their collection.
+     */
+    val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val legacy = "'" + app.melobox.data.cloud.CloudKeys.LEGACY + "/'"
+            db.execSQL("UPDATE track SET cloud_key = $legacy || cloud_key WHERE cloud_key IS NOT NULL")
+            db.execSQL("UPDATE cloud_object SET `key` = $legacy || `key`")
+            db.execSQL("UPDATE cloud_playlist_item SET cloud_key = $legacy || cloud_key WHERE cloud_key IS NOT NULL")
+            db.execSQL("ALTER TABLE `cloud_playlist` ADD COLUMN `collection` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("UPDATE cloud_playlist SET collection = '${app.melobox.data.cloud.CloudKeys.LEGACY}'")
+            db.execSQL("DROP INDEX IF EXISTS `index_cloud_playlist_cloud_id`")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_cloud_playlist_collection_cloud_id` ON `cloud_playlist` (`collection`, `cloud_id`)")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 }

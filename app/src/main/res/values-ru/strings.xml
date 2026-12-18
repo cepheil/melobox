@@ -6,6 +6,12 @@
     <string name="permission_grant">Разрешить доступ к музыке</string>
 
     <string name="nav_library">Библиотека</string>
+    <string name="cat_all_sources">Все источники</string>
+    <string name="cat_loading">Загрузка…</string>
+    <string name="cat_all_end">Это все · альбомов: %1$d</string>
+    <string name="cat_n_plus">%1$d+</string>
+    <string name="cat_albums_open">Показать все альбомы</string>
+    <string name="cat_albums_close">Свернуть альбомы</string>
     <string name="cat_find">Найти музыку</string>
     <string name="cat_albums">Альбомы</string>
     <string name="cat_popular">Популярные треки</string>
@@ -265,10 +271,10 @@
     <string name="backup_report_missing">Не найдено в этой библиотеке: %1$d. Они найдутся, если загрузить копию ещё раз после того, как эти песни появятся.</string>
 
     <string name="cloud_title">Облако</string>
-    <string name="cloud_r2">Cloudflare R2</string>
+    <string name="cloud_r2">Облачное хранилище</string>
     <string name="cloud_row_connected">Подключено · %1$s</string>
     <string name="cloud_row_not_connected">Не подключено</string>
-    <string name="cloud_intro">Melobox играет музыку из вашего собственного бакета Cloudflare R2: файлы остаются у вас, подписки нет, а скачивание из R2 бесплатное.</string>
+    <string name="cloud_intro">Melobox играет музыку из вашего собственного облака: бакета в Cloudflare R2, Backblaze B2 или другом S3-хранилище, либо с вашего Яндекс Диска или Google Диска. Файлы остаются у вас, подписки нет.</string>
     <string name="cloud_help_show">Как создать бакет и ключ</string>
     <string name="cloud_help_hide">Скрыть инструкцию</string>
     <string name="cloud_help">1. В Cloudflare откройте Storage &amp; databases → R2 → Overview и создайте бакет (Location: Automatic, бакет оставьте закрытым).
@@ -276,8 +282,10 @@
 3. Account Details → API Tokens → Manage → Create Account API token → право «Object Read only» → Apply to specific buckets only → ваш бакет.
 4. Скопируйте сюда Access Key ID, Secret Access Key (показывается один раз) и адрес https://….r2.cloudflarestorage.com.</string>
     <string name="cloud_address">Адрес</string>
-    <string name="cloud_address_hint">ID аккаунта или S3-адрес из настроек бакета</string>
+    <string name="cloud_address_hint">ID аккаунта R2 или S3-адрес хранилища: R2, Backblaze B2, Yandex Object Storage и другие</string>
+    <string name="cloud_provider">%1$s · регион %2$s</string>
     <string name="cloud_bucket">Бакет</string>
+    <string name="cloud_bucket_hint">Имя бакета: в списке ключей Cloudflare — колонка «Applied to», не «Token name»</string>
     <string name="cloud_access_key">Access Key ID</string>
     <string name="cloud_secret">Secret Access Key</string>
     <string name="cloud_show">Показать</string>
@@ -297,7 +305,7 @@
     <string name="cloud_err_bucket">Такого бакета нет. Проверьте название.</string>
     <string name="cloud_err_network">Не удаётся связаться с облаком. Проверьте интернет и адрес.</string>
     <string name="cloud_err_other">Облако вернуло ошибку.</string>
-    <string name="cloud_err_address">Это не похоже на адрес. Вставьте S3-адрес из настроек бакета или ID аккаунта.</string>
+    <string name="cloud_err_address">Это не похоже на адрес. Вставьте S3-адрес хранилища (он начинается с https://) или ID аккаунта R2.</string>
 
     <string name="cd_back">Назад</string>
     <string name="cd_play">Играть</string>
@@ -371,7 +379,22 @@
     <string name="track_gone_cloud">Больше нет в облаке</string>
     <string name="track_gone_local">Файл не найден: перемещён, удалён или на извлечённой SD-карте</string>
     <string name="cloud_qr_title">Подключить по QR-коду</string>
-    <string name="cloud_qr_sub">На компьютере откройте melobox.app/connect, вставьте туда значения из Cloudflare и отсканируйте код. Страница работает без интернета и никуда ничего не отправляет.</string>
+    <string name="cloud_qr_sub">В программе Melobox для Windows откройте «QR для телефона» и отсканируйте код: один код подключает все ваши хранилища. Для бакета подойдёт и страница melobox.app/connect: она работает без интернета и никуда ничего не отправляет.</string>
+    <string name="cloud_drives_note">Яндекс Диск и Google Диск подключаются только по QR-коду из программы Melobox для Windows: добавьте их там на экране «Хранилища», затем откройте «QR для телефона».</string>
+    <string name="cloud_add_qr">Добавить по QR-коду</string>
+    <string name="cloud_add_other">Другие способы</string>
+    <string name="cloud_collections_note">QR-код подключает всю коллекцию: все хранилища её владельца, только на чтение. Отсканируйте и код члена семьи — его музыка появится в вашей библиотеке с буквой-значком.</string>
+    <string name="cloud_collection_off_ask">Отключить «%1$s»?</string>
+    <string name="cloud_collection_off_note">Её музыка пропадёт из библиотеки. Избранное и плейлисты вернутся, если снова отсканировать её код.</string>
+    <string name="cloud_collection_copies">Ещё и во втором хранилище (файлов: %1$d): это место занято дважды.</string>
+    <string name="cd_collection_badge">Из коллекции %1$s</string>
+    <string name="cloud_drive_yadisk">Яндекс Диск</string>
+    <string name="cloud_drive_gdrive">Google Диск</string>
+    <string name="cloud_connected_to">Подключено: %1$s</string>
+    <string name="cloud_account_value">Аккаунт: %1$s</string>
+    <string name="cloud_token_until">Доступ действует до %1$s, потом создайте в программе новый QR-код.</string>
+    <string name="cloud_drive_readonly">Телефон только читает: он ничего не меняет и не удаляет в облаке.</string>
+    <string name="cloud_err_drive_auth">Доступ отозван или устарел. Создайте новый QR-код в программе Melobox для Windows.</string>
     <string name="cloud_scan">Сканировать QR-код</string>
     <string name="cloud_scan_aim">Наведите камеру на код на экране компьютера</string>
     <string name="cloud_scan_not_ours">Это не QR-код подключения Melobox.</string>
@@ -553,4 +576,30 @@
     <string name="st_folder_sub">Останется после удаления Melobox и видна другим плеерам. Свои файлы Melobox кладёт в подпапку «Melobox». Запись в папку на карте памяти медленнее.</string>
     <string name="st_folder_choose">Выбрать папку…</string>
     <string name="st_folder_change">Сменить папку</string>
+    <!-- Playlists from the cloud (Melobox/collection.json, written by Melobox for Windows) -->
+    <plurals name="cloud_playlist_tracks">
+        <item quantity="one">Из облака · %d трек</item>
+        <item quantity="few">Из облака · %d трека</item>
+        <item quantity="many">Из облака · %d треков</item>
+        <item quantity="other">Из облака · %d трека</item>
+    </plurals>
+    <string name="cloud_playlist_note">Этот плейлист лежит в вашем облаке и меняется в Melobox для Windows. Сделайте копию, чтобы править его на телефоне.</string>
+    <plurals name="cloud_playlist_missing">
+        <item quantity="one">%d трека пока нет в облаке: он серый и заиграет, когда его загрузят.</item>
+        <item quantity="few">%d треков пока нет в облаке: они серые и заиграют, когда их загрузят.</item>
+        <item quantity="many">%d треков пока нет в облаке: они серые и заиграют, когда их загрузят.</item>
+        <item quantity="other">%d трека пока нет в облаке: они серые и заиграют, когда их загрузят.</item>
+    </plurals>
+    <string name="cloud_playlist_want">Пока нет в облаке</string>
+    <string name="cloud_playlist_empty">В этом плейлисте нет треков.</string>
+    <string name="cloud_playlist_gone">Этого плейлиста больше нет в облаке.</string>
+    <string name="playlist_copy">Сделать копию</string>
+    <string name="playlist_copy_name">%1$s (копия)</string>
+    <string name="playlist_copied">Копия сохранена: %1$s</string>
+    <plurals name="playlist_copy_left_out">
+        <item quantity="one">%d трек без файла не вошёл в копию.</item>
+        <item quantity="few">%d трека без файла не вошли в копию.</item>
+        <item quantity="many">%d треков без файла не вошли в копию.</item>
+        <item quantity="other">%d трека без файла не вошли в копию.</item>
+    </plurals>
 </resources>

@@ -114,6 +114,7 @@ fun PlayerPicture(
     if (has == null || animationsOff()) return Box(modifier) { cover(); overlay() }
     // On a cover: null = the cover itself.
     var onCover by remember(artUri) { mutableStateOf<Visualization?>(null) }
+    LaunchedEffect(Unit) { app.melobox.ui.DemoShots.effect.collect { if (it != null) onCover = it } }
     val shown = if (has) onCover else effect.takeIf { it != Visualization.OFF }
     var switchedAt by remember { mutableLongStateOf(0L) }
     Box(modifier.aspectRatio(1f).clip(shape).background(Color(0xFF0D0F14))) {

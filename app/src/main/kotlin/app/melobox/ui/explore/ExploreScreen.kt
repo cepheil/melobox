@@ -85,6 +85,11 @@ fun ExploreScreen(container: AppContainer, nav: Navigator) {
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var cQuery by rememberSaveable { mutableStateOf("") }
     var cTag by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        app.melobox.ui.DemoShots.exploreTab.collect { r ->
+            if (r != null) { tab = r.first; if (r.first == 0) tag = r.second else cTag = r.second; app.melobox.ui.DemoShots.exploreTab.value = null }
+        }
+    }
     val radio = tab == 0 || container.catalogs == null
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
