@@ -5,7 +5,7 @@ import {
   Storages, Usage, Connect, Disconnect, SetMain, RenameStorage, SetLimit, PhoneQR, YandexPhoneReady, Unfinished, DiscardUnfinished, ChooseFolder, Scan,
   Start, Progress, Pause, Resume, Stop, RetryFailed,
   Sources, ChooseMusicFolder, BuildCollection, UploadTracks, ForgetCollection, ImportSpotify, RemovePlaylist, CreatePlaylist, RenamePlaylist, ExportM3U8, ExportCSV, ChooseImportFile, PreviewImport, AddImport, Decide, Undecide,
-  Plugins, SetPluginOn, SetPluginDev, RemovePlugin, OpenPluginsFolder, ChoosePluginPackage, InspectPlugin, InstallPlugin, LinkPluginFolder, ChoosePluginFile, RunPlugin, StopPlugin, Version,
+  Plugins, SetPluginOn, SetPluginDev, RemovePlugin, OpenPluginsFolder, ChoosePluginPackage, InspectPlugin, InstallPlugin, LinkPluginFolder, ChoosePluginFile, RunPlugin, StopPlugin, Version, CancelScan, CopyOthers,
   YandexAvailable, StartYandex, WaitYandex, CancelYandex, PhoneQRMicrosoft, StartYandexPhone, WaitYandexPhone, GoogleAvailable, SignInGoogle, MicrosoftAvailable, SignInMicrosoft, CancelSignIn,
 } from "../wailsjs/go/main/App";
 import { EventsOn, BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
@@ -211,6 +211,9 @@ const T = ru ? {
   noCloud: "Сначала подключите облако", noCloudSub: "Укажите бакет и ключ с правом записи на вкладке «Хранилища».", toCloud: "Открыть «Хранилища»",
   drop: "Перетащите папку с музыкой", or: "или", choose: "Выбрать папку",
   dropHint: "FLAC, ALAC, MP3, AAC, Ogg, Opus, WAV и обложки папок (cover.jpg, folder.jpg). Остальные файлы пропускаются.",
+  noMusic: "В этой папке нет музыки: программа ищет FLAC, ALAC, MP3, AAC, Ogg, Opus и WAV, в том числе во вложенных папках.",
+  scanningNote: "Читаю списки файлов во всех хранилищах, чтобы не загрузить второй раз то, что уже где-то есть. В большом хранилище это занимает до минуты. Можно отменить.",
+  upFromColl: "Отдельные треки и альбомы можно загрузить из коллекции: фильтр «Только на ПК» →",
   dropFile: "Перетащите папку, а не файлы.",
   scanning: "Сравниваю с облаком…",
   folder: "Папка", asKey: "Попадёт в облако как",
@@ -227,7 +230,14 @@ const T = ru ? {
   failedN: n => `Не загрузились: ${n}`, retry: "Повторить",
   resumeAsk: f => `В прошлый раз загрузка папки ${f} не закончилась. Продолжить? Уже загруженное не пойдёт заново.`,
   resumeYes: "Продолжить", resumeNo: "Забыть",
-  stNew: "новый", stChg: "изменён", stOk: "в облаке",
+  stNew: "новый", stChg: "изменён", stOk: "в облаке", stElse: "в другом", stIn: (n) => `уже в ${n}`,
+  fElse: "В другом хранилище", sElse: "уже в другом хранилище",
+  othersSkip: (n, sz) => `${count(n)} ${plural(n, ["файл", "файла", "файлов"])} (${sz}) уже есть в другом хранилище — второй раз не загружаю.`,
+  othersCopy: (n, sz) => `${count(n)} ${plural(n, ["файл", "файла", "файлов"])} (${sz}) уже есть в другом хранилище, но загрузятся и сюда — будет вторая копия.`,
+  othersDoCopy: (to) => `Всё равно загрузить и в ${to}`,
+  othersNoCopy: "Не загружать вторую копию",
+  othersNone: (names) => `В других хранилищах (${names}) этих файлов нет.`,
+  othersFailed: (name, e) => `Не удалось проверить ${name}: ${e}. Повторы в нём не отмечены.`,
   min: "мин", sec: "с", mbps: "МБ/с",
   // phone
   title: "Подключить телефон",
@@ -437,6 +447,9 @@ const T = ru ? {
   noCloud: "Connect the cloud first", noCloudSub: "Enter the bucket and a key that can write on the Storages tab.", toCloud: "Open Storages",
   drop: "Drop a music folder here", or: "or", choose: "Choose a folder",
   dropHint: "FLAC, ALAC, MP3, AAC, Ogg, Opus, WAV and folder covers (cover.jpg, folder.jpg). Other files are skipped.",
+  noMusic: "There is no music in this folder: the program looks for FLAC, ALAC, MP3, AAC, Ogg, Opus and WAV, subfolders included.",
+  scanningNote: "Reading every storage's file list, so nothing already somewhere is uploaded twice. In a big storage it takes up to a minute. You can cancel.",
+  upFromColl: "Single tracks and albums can be uploaded from the collection: the “PC only” filter →",
   dropFile: "Drop a folder, not files.",
   scanning: "Comparing with the cloud…",
   folder: "Folder", asKey: "Goes to the cloud as",
@@ -453,7 +466,14 @@ const T = ru ? {
   failedN: n => `Failed: ${n}`, retry: "Retry",
   resumeAsk: f => `Last time the upload of ${f} didn't finish. Continue? What's already uploaded isn't sent again.`,
   resumeYes: "Continue", resumeNo: "Forget it",
-  stNew: "new", stChg: "changed", stOk: "in cloud",
+  stNew: "new", stChg: "changed", stOk: "in cloud", stElse: "elsewhere", stIn: (n) => `already in ${n}`,
+  fElse: "In another storage", sElse: "already in another storage",
+  othersSkip: (n, sz) => `${count(n)} ${n === 1 ? "file" : "files"} (${sz}) are already in another storage: they aren't uploaded a second time.`,
+  othersCopy: (n, sz) => `${count(n)} ${n === 1 ? "file" : "files"} (${sz}) are already in another storage but will be uploaded here too, as a second copy.`,
+  othersDoCopy: (to) => `Upload them to ${to} anyway`,
+  othersNoCopy: "Don't upload a second copy",
+  othersNone: (names) => `The other storages (${names}) don't have these files.`,
+  othersFailed: (name, e) => `Couldn't check ${name}: ${e}. Copies there aren't marked.`,
   min: "min", sec: "s", mbps: "MB/s",
   title: "Connect a phone",
   pqBucket: "Or an S3 bucket with a read-only key",
@@ -541,7 +561,7 @@ function side() {
     ${item("cloud", T.cloud, `<span class="dot ${connected() ? "" : "off"}"></span>`)}
     ${item("phone", T.phone)}
     ${item("plugins", T.pgTitle)}
-    <div class="foot">v${esc(S.version)}</div>`;
+    <div class="foot">${S.version ? `v${esc(S.version)}` : ""}</div>`;
 }
 
 // ---------- Storages ----------
@@ -626,7 +646,10 @@ function storageCard(x) {
 }
 
 function viewCloud() {
-  const head = `<h1>${T.cloudTitle}</h1>`;
+  // Adding or editing a storage: "← Storages" on top, like the other nested pages (only when there
+  // is a list to go back to).
+  const crumb = (S.add || S.edit) && S.cols.storages.length ? `<div class="crumb"><button class="back" data-act="addBack">← ${T.cloud}</button></div>` : "";
+  const head = `<h1>${T.cloudTitle}</h1>${crumb}`;
   if (S.add === "pick") {
     const tile = (k, title, sub) => `<button class="btn ghost" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 16px;text-align:left" data-addkind="${k}"><b>${title}</b><span class="hint">${sub}</span></button>`;
     return head + `<div class="card"><h2>${T.stAddTitle}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -643,7 +666,9 @@ function viewCloud() {
 }
 
 // ---------- Upload ----------
-const statusText = { new: T.stNew, chg: T.stChg, ok: T.stOk };
+const statusText = { new: T.stNew, chg: T.stChg, ok: T.stOk, else: T.stElse };
+// "in B2, Yandex Disk": the other storages that already have the file.
+const othersText = (it) => (it.others || []).map(stName).join(", ");
 const LIMIT = 400;
 
 // The files grouped by their folder (album), like in the cloud; the common top folder is left out.
@@ -662,25 +687,31 @@ function fileList() {
       if (d) rows += `<div class="frow dir"><span>📁</span><span class="k" title="${esc(d)}">${esc(d)}</span><span></span><span></span></div>`;
     }
     const name = k.slice(cut + 1);
-    rows += `<div class="frow"><span></span><span class="k" title="${esc(it.key)}">${esc(name)}</span><span class="sz">${size(it.size)}</span><span class="st ${it.status}">${statusText[it.status]}</span></div>`;
+    rows += `<div class="frow"><span></span><span class="k" title="${esc(it.key)}">${esc(name)}</span><span class="sz">${size(it.size)}</span><span class="st ${it.status}" title="${esc(othersText(it))}">${it.status === "else" ? T.stIn(othersText(it)) : statusText[it.status]}</span></div>`;
   }
   return `<div class="files">${rows}${items.length > LIMIT ? `<div class="frow"><span></span><span class="k muted">${T.more(count(items.length - LIMIT))}</span></div>` : ""}</div>`;
 }
 
 function filters() {
-  return `<div class="chips">${[["all", T.fAll], ["new", T.fNew], ["chg", T.fChg], ["ok", T.fOk]].map(([k, t]) =>
+  const kinds = [["all", T.fAll], ["new", T.fNew], ["chg", T.fChg], ["ok", T.fOk]];
+  if (S.plan.items.some((it) => it.status === "else")) kinds.push(["else", T.fElse]);
+  return `<div class="chips">${kinds.map(([k, t]) =>
     `<button class="chip" data-filter="${k}" aria-pressed="${S.filter === k}">${t}</button>`).join("")}</div>`;
 }
 
 // Where the files go: the storages to choose from (only before the upload starts), the folder and
 // how a file is named in the cloud.
-function where(choose) {
+function toRow(choose) {
   const one = S.cols.storages.length < 2;
   const to = one ? `<span class="mono">${esc(stName(S.upTo))}</span>` : `<span class="row" style="gap:6px">${S.cols.storages.map((x) => {
     const f = freeOf(x.id);
     return `<button class="chip" data-upto="${x.id}" aria-pressed="${S.upTo === x.id}" ${choose ? "" : "disabled"}>${x.main ? "★ " : ""}${esc(x.name || kindName(x.kind))}${f != null ? `<span class="n">${T.stFree(size(f))}</span>` : ""}</button>`;
   }).join("")}</span>`;
-  return `<div class="kv where" style="align-items:center"><span>${T.upTo}</span>${to}<span>${T.folder}</span><span class="mono">${esc(S.plan.root)}</span>
+  return `<span>${T.upTo}</span>${to}`;
+}
+
+function where(choose) {
+  return `<div class="kv where" style="align-items:center">${toRow(choose)}<span>${T.folder}</span><span class="mono">${esc(S.plan.root)}</span>
     ${S.plan.example ? `<span>${T.asKey}</span><span class="mono">${esc(stName(S.upTo))}: ${esc(S.plan.example)}</span>` : ""}</div>`;
 }
 
@@ -695,22 +726,34 @@ function viewUpload() {
       <div class="row"><button class="btn" data-act="resumeOld">${T.resumeYes}</button><button class="btn ghost" data-act="discardOld">${T.resumeNo}</button></div></div>`;
   }
   if (S.step === "empty") {
-    return head + `<div class="drop" data-act="choose">${ICON_FOLDER}<b>${T.drop}</b><span>${T.or}</span>
+    return head + `<div class="card" style="padding:16px 20px"><div class="kv where" style="align-items:center;margin:0">${toRow(true)}</div></div>
+      <div class="drop" data-act="choose">${ICON_FOLDER}<b>${T.drop}</b><span>${T.or}</span>
       <button class="btn" type="button">${T.choose}</button><span class="hint">${T.dropHint}</span></div>
-      ${S.scanError ? `<div class="error">${esc(S.scanError)}</div>` : ""}`;
+      ${S.scanError ? `<div class="error">${esc(S.scanError)}</div>` : ""}
+      <p class="hint" style="margin-top:14px">${T.upFromColl} <a href="#" class="link" data-go="collection">${T.collection}</a></p>`;
   }
   if (S.step === "scanning") {
-    return head + `<div class="card"><h2>${T.scanning}</h2><div class="bar indet"><i></i></div><div class="mono muted">${esc(S.scanRoot || "")}</div></div>`;
+    return head + `<div class="card"><h2>${T.scanning}</h2><div class="bar indet"><i></i></div><div class="mono muted">${esc(S.scanRoot || "")} → ${esc(stName(S.upTo))}</div>
+      <p class="hint">${T.scanningNote}</p><div class="row" style="margin-top:12px"><button class="btn ghost" data-act="scanCancel">${T.cancel}</button></div></div>`;
   }
   const p = S.plan;
   if (S.step === "ready") {
     const stats = `<div class="stats"><div class="stat new"><b>${count(p.new)}</b><span>${T.sNew}</span></div>
       <div class="stat chg"><b>${count(p.changed)}</b><span>${T.sChg}</span></div>
       <div class="stat ok"><b>${count(p.inCloud)}</b><span>${T.sOk}</span></div>
+      ${p.others && !p.copy ? `<div class="stat else"><b>${count(p.others)}</b><span>${T.sElse}</span></div>` : ""}
       <div class="stat"><b>${count(p.items.length)}</b><span>${T.sAll} · ${size(p.allBytes)}</span></div></div>`;
+    // The other storages: what they already have (not uploaded twice unless asked) and which ones
+    // couldn't be read (then that check is missing).
+    const names = (p.checked || []).map(stName).join(", ");
+    const othersNote = p.others ? `<div class="status ${p.copy ? "" : "warn"}" style="margin:0 0 14px;display:block">
+        ${p.copy ? T.othersCopy(p.others, size(p.othersBytes)) : T.othersSkip(p.others, size(p.othersBytes))}
+        <div class="row" style="margin-top:8px"><button class="btn ghost" data-act="copyOthers">${p.copy ? T.othersNoCopy : T.othersDoCopy(stName(S.upTo))}</button></div></div>`
+      : names ? `<p class="hint" style="margin:0 0 12px">${T.othersNone(names)}</p>` : "";
+    const failedNote = (p.failed || []).map((f) => `<div class="status warn" style="margin:0 0 10px" title="${esc(f.error)}">${esc(T.othersFailed(stName(f.id), f.error))}</div>`).join("");
     const free = freeOf(S.upTo);
     const noFit = free != null && p.upBytes > free ? `<div class="status err" style="margin:0 0 14px">${esc(T.upNoFit(stName(S.upTo), size(p.upBytes), size(free)))}</div>` : "";
-    return head + `<div class="card">${where(true)}${noFit}${stats}${filters()}${fileList()}
+    return head + `<div class="card">${where(true)}${noFit}${stats}${othersNote}${failedNote}${filters()}${fileList()}
       ${p.changed ? `<p class="note">${T.chgNote}</p>` : ""}
       <div class="row" style="margin-top:16px">${p.upFiles ? `<button class="btn" data-act="start">${T.start(count(p.upFiles), size(p.upBytes))} → ${esc(stName(S.upTo))}</button>` : `<span class="muted">${T.nothing}</span>`}
         <button class="btn ghost" data-act="other">${T.other}</button></div></div>`;
@@ -1441,6 +1484,19 @@ function askName(title, value, ok, note, then) {
 }
 
 // goBack is the "←" link and Esc: one level up.
+// Leaves adding or editing a storage (a sign-in in progress is cancelled).
+async function leaveAdd() {
+  await CancelYandex(); await CancelSignIn();
+  S.add = ""; S.edit = ""; S.yd = null; S.signin = null; S.cloudError = ""; S.ro = false;
+}
+
+// Stops comparing a folder with the cloud and goes back to choosing one.
+function cancelScan() {
+  CancelScan();
+  scanRun++;
+  S.step = "empty"; S.scanRoot = ""; S.scanError = "";
+}
+
 function goBack() {
   if (S.modal) { S.modal = null; render(); return; }
   if (S.menu >= 0) { S.menu = -1; render(); return; }
@@ -1455,6 +1511,9 @@ function goBack() {
     else if (S.pl >= 0) S.pl = -1;
     else return;
   } else if (S.screen === "collection" && S.group) S.group = null;
+  else if (S.screen === "cloud" && (S.add || S.edit) && S.cols.storages.length) { leaveAdd().then(render); return; }
+  else if (S.screen === "upload" && S.step === "ready") { S.step = "empty"; S.plan = null; }
+  else if (S.screen === "upload" && S.step === "scanning") cancelScan();
   else return;
   S.open = null; S.cerror = "";
   render();
@@ -1608,15 +1667,21 @@ function renderProgress() {
   else document.querySelector(".side").innerHTML = side();
 }
 
+let scanRun = 0; // the comparison whose answer counts
+
 async function scan(folder) {
   if (!folder) return;
+  const run = ++scanRun;
   S.screen = "upload"; S.step = "scanning"; S.scanRoot = folder; S.scanError = ""; S.filter = "all";
   render();
   try {
-    S.plan = await Scan(folder, S.upTo || mainId());
-    S.step = "ready";
+    const plan = await Scan(folder, S.upTo || mainId());
+    if (run !== scanRun) return; // cancelled or replaced meanwhile
+    S.plan = plan; S.step = "ready";
   } catch (err) {
-    S.step = "empty"; S.scanError = String(err);
+    if (run !== scanRun) return;
+    const e = String(err);
+    S.step = "empty"; S.scanError = e === "cancelled" ? "" : e === "no music" ? T.noMusic : e;
   }
   render();
 }
@@ -1624,7 +1689,12 @@ async function scan(folder) {
 app.addEventListener("click", async (e) => {
   const go = e.target.closest("[data-go]"), act = e.target.closest("[data-act]"), flt = e.target.closest("[data-filter]");
   if (go) {
-    if (go.dataset.go === S.screen) { S.group = null; S.pl = -1; S.csub = ""; } // the menu item again: back to its top
+    if (go.dataset.go === S.screen) { // the menu item again: back to its top
+      S.group = null; S.pl = -1; S.csub = ""; S.pgHelp = false;
+      if (S.screen === "cloud" && (S.add || S.edit) && S.cols.storages.length) await leaveAdd();
+      if (S.screen === "upload" && S.step === "ready") { S.step = "empty"; S.plan = null; }
+      if (S.screen === "upload" && S.step === "scanning") cancelScan();
+    }
     S.screen = go.dataset.go; S.open = null; S.menu = -1; render();
     if ((S.screen === "collection" || S.screen === "playlists") && !S.coll && S.cstep !== "building" && (S.src.musicFolder || S.src.clouds)) buildCollection();
     if (S.screen === "cloud" || S.screen === "upload") loadUsage();
@@ -1748,6 +1818,10 @@ app.addEventListener("click", async (e) => {
     case "build": buildCollection(); break;
     case "addPl": S.screen = "playlists"; S.csub = "add"; S.cerror = ""; render(); break;
     case "spotify": S.csub = "spotify"; S.cerror = ""; render(); break;
+    case "scanCancel": cancelScan(); render(); break;
+    case "copyOthers":
+      try { S.plan = await CopyOthers(!S.plan.copy); } catch (err) { S.scanError = String(err); }
+      render(); break;
     case "pgHelp": S.pgHelp = !S.pgHelp; render(); break;
     case "pgFolder": try { await OpenPluginsFolder(); } catch (err) { S.pgErr = String(err); render(); } break;
     case "pgChoose": { const path = await ChoosePluginPackage(); if (path) openPackage(path); break; }
@@ -1914,7 +1988,7 @@ app.addEventListener("click", async (e) => {
       break;
     }
     case "addPick": S.add = "pick"; S.edit = ""; S.cloudError = ""; S.ro = false; render(); break;
-    case "addBack": await CancelYandex(); await CancelSignIn(); S.add = ""; S.edit = ""; S.yd = null; S.signin = null; S.cloudError = ""; S.ro = false; render(); break;
+    case "addBack": await leaveAdd(); render(); break;
     case "copiesOnly": e.preventDefault(); S.copiesOnly = !S.copiesOnly; render(); break;
     case "signCancel": await CancelSignIn(); S.signin = null; render(); break;
     case "signIn": {

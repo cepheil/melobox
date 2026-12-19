@@ -10,6 +10,8 @@ export function AddImport(arg1:string):Promise<main.ImportDone>;
 
 export function BuildCollection():Promise<collection.Collection>;
 
+export function CancelScan():Promise<void>;
+
 export function CancelSignIn():Promise<void>;
 
 export function CancelYandex():Promise<void>;
@@ -25,6 +27,8 @@ export function ChoosePluginFile(arg1:string):Promise<string>;
 export function ChoosePluginPackage():Promise<string>;
 
 export function Connect(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:boolean):Promise<main.StorageView>;
+
+export function CopyOthers(arg1:boolean):Promise<main.PlanView>;
 
 export function CreatePlaylist(arg1:string,arg2:Array<string>):Promise<collection.Collection>;
 

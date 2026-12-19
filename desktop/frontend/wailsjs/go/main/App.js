@@ -10,6 +10,10 @@ export function BuildCollection() {
   return window['go']['main']['App']['BuildCollection']();
 }
 
+export function CancelScan() {
+  return window['go']['main']['App']['CancelScan']();
+}
+
 export function CancelSignIn() {
   return window['go']['main']['App']['CancelSignIn']();
 }
@@ -40,6 +44,10 @@ export function ChoosePluginPackage() {
 
 export function Connect(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
   return window['go']['main']['App']['Connect'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+}
+
+export function CopyOthers(arg1) {
+  return window['go']['main']['App']['CopyOthers'](arg1);
 }
 
 export function CreatePlaylist(arg1, arg2) {

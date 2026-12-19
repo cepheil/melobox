@@ -244,6 +244,7 @@ export namespace library {
 	    key: string;
 	    size: number;
 	    status: string;
+	    others?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Item(source);
@@ -254,6 +255,7 @@ export namespace library {
 	        this.key = source["key"];
 	        this.size = source["size"];
 	        this.status = source["status"];
+	        this.others = source["others"];
 	    }
 	}
 
@@ -491,6 +493,20 @@ export namespace main {
 	        this.store = source["store"];
 	    }
 	}
+	export class StoreError {
+	    id: string;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StoreError(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.error = source["error"];
+	    }
+	}
 	export class PlanView {
 	    root: string;
 	    example: string;
@@ -498,6 +514,11 @@ export namespace main {
 	    new: number;
 	    changed: number;
 	    inCloud: number;
+	    others: number;
+	    othersBytes: number;
+	    copy: boolean;
+	    checked: string[];
+	    failed: StoreError[];
 	    allBytes: number;
 	    upBytes: number;
 	    upFiles: number;
@@ -514,6 +535,11 @@ export namespace main {
 	        this.new = source["new"];
 	        this.changed = source["changed"];
 	        this.inCloud = source["inCloud"];
+	        this.others = source["others"];
+	        this.othersBytes = source["othersBytes"];
+	        this.copy = source["copy"];
+	        this.checked = source["checked"];
+	        this.failed = this.convertValues(source["failed"], StoreError);
 	        this.allBytes = source["allBytes"];
 	        this.upBytes = source["upBytes"];
 	        this.upFiles = source["upFiles"];
@@ -645,6 +671,7 @@ export namespace main {
 	        this.clouds = source["clouds"];
 	    }
 	}
+	
 	
 	export class Usage {
 	    objects: number;

@@ -40,13 +40,17 @@ type App struct {
 	only     []string // keys of an unfinished selection upload (Journal.Only)…
 	onlyRoot string   // …of this folder
 
-	base    *collection.Collection // files only, as built
-	coll    *collection.Collection // base + playlists: what the window shows
-	pls     []playlists.Playlist
-	choices []collection.Choice // answers about songs the matching wasn't sure of
-	plsRead bool                // pls came from collection.json: an import may replace part of them
-	pending       *playlists.Parsed // the last import preview: what AddImport adds
-	pendingSource string            // its playlists' source: "m3u", "csv", "text", "plugin:<id>"
+	base          *collection.Collection // files only, as built
+	coll          *collection.Collection // base + playlists: what the window shows
+	pls           []playlists.Playlist
+	choices       []collection.Choice // answers about songs the matching wasn't sure of
+	plsRead       bool                // pls came from collection.json: an import may replace part of them
+	pending       *playlists.Parsed   // the last import preview: what AddImport adds
+	pendingSource string              // its playlists' source: "m3u", "csv", "text", "plugin:<id>"
+
+	scanCancel context.CancelFunc // a comparison reading the cloud's list
+	checked    []string           // the other storages the last comparison read
+	failed     []StoreError       // …and the ones it couldn't
 
 	plog    []PluginLog        // the plugins' log (developer mode shows it)
 	pcancel context.CancelFunc // a plugin run in progress
@@ -168,12 +172,24 @@ type PlanView struct {
 	New      int            `json:"new"`
 	Changed  int            `json:"changed"`
 	InCloud  int            `json:"inCloud"`
+	Others   int            `json:"others"`      // already in another storage, not uploaded
+	OthersB  int64          `json:"othersBytes"` // …their size
+	Copy     bool           `json:"copy"`        // the user uploads those here too
+	Checked  []string       `json:"checked"`     // the other storages compared (ids)
+	Failed   []StoreError   `json:"failed"`      // the other storages that couldn't be read
 	AllBytes int64          `json:"allBytes"`
 	UpBytes  int64          `json:"upBytes"`
 	UpFiles  int            `json:"upFiles"`
 }
 
-// Scan compares folder with the storage it is to go to.
+// StoreError is a storage that couldn't be read while comparing.
+type StoreError struct {
+	ID    string `json:"id"`
+	Error string `json:"error"`
+}
+
+// Scan compares folder with the storage it is to go to and with the collection's other storages
+// (read at the same time): a file already in another one isn't uploaded a second time by default.
 func (a *App) Scan(folder, store string) (PlanView, error) {
 	a.mu.Lock()
 	busy := a.running
@@ -181,11 +197,56 @@ func (a *App) Scan(folder, store string) (PlanView, error) {
 	if busy {
 		return PlanView{}, errors.New("an upload is running")
 	}
+	// The folder first: an empty one (or one without music) needs no cloud listing.
+	local, err := library.Scan(folder, nil)
+	if err != nil {
+		return PlanView{}, err
+	}
+	if len(local.Items) == 0 {
+		return PlanView{}, errors.New("no music")
+	}
 	c, err := a.client(store)
 	if err != nil {
 		return PlanView{}, err
 	}
-	objs, err := c.List(a.ctx)
+	a.mu.Lock()
+	var others []string
+	for _, st := range a.cols.List {
+		if st.ID != store {
+			others = append(others, st.ID)
+		}
+	}
+	a.mu.Unlock()
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.mu.Lock()
+	if a.scanCancel != nil {
+		a.scanCancel()
+	}
+	a.scanCancel = cancel
+	a.mu.Unlock()
+	defer cancel()
+	type listing struct {
+		objs []s3.Object
+		err  error
+	}
+	lists := make([]listing, len(others))
+	var wg sync.WaitGroup
+	for i, id := range others {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			oc, err := a.client(id)
+			if err == nil {
+				lists[i].objs, err = oc.List(ctx)
+			}
+			lists[i].err = err
+		}()
+	}
+	objs, err := c.List(ctx)
+	wg.Wait()
+	if ctx.Err() != nil {
+		return PlanView{}, errors.New("cancelled")
+	}
 	if err != nil {
 		return PlanView{}, err
 	}
@@ -193,29 +254,77 @@ func (a *App) Scan(folder, store string) (PlanView, error) {
 	if err != nil {
 		return PlanView{}, err
 	}
+	checked, failed := []string{}, []StoreError{}
+	for i, id := range others {
+		if lists[i].err != nil {
+			failed = append(failed, StoreError{ID: id, Error: lists[i].err.Error()})
+			continue
+		}
+		plan.MarkOthers(id, lists[i].objs)
+		checked = append(checked, id)
+	}
 	a.mu.Lock()
 	a.plan, a.session, a.upTo = &plan, nil, store
+	a.checked, a.failed = checked, failed
 	a.mu.Unlock()
-	v := PlanView{Root: plan.Root, Items: plan.Items}
+	return a.planView(plan, false), nil
+}
+
+// CopyOthers uploads the files already in another storage here too (copy) or leaves them (the
+// default), for the last comparison.
+func (a *App) CopyOthers(copy bool) (PlanView, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.plan == nil || a.running {
+		return PlanView{}, errors.New("no folder")
+	}
+	a.plan.CopyOthers(copy)
+	a.session = nil
+	return a.planViewLocked(*a.plan, copy), nil
+}
+
+func (a *App) planView(plan library.Plan, copy bool) PlanView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.planViewLocked(plan, copy)
+}
+
+// planViewLocked counts a plan for the window (a.mu held).
+func (a *App) planViewLocked(plan library.Plan, copy bool) PlanView {
+	v := PlanView{Root: plan.Root, Items: plan.Items, Copy: copy, Checked: a.checked, Failed: a.failed}
 	if len(plan.Items) > 0 {
 		v.Example = plan.Items[0].Key
 	}
 	for _, it := range plan.Items {
 		v.AllBytes += it.Size
+		if len(it.Others) > 0 && it.Status != library.InCloud && it.Status != library.Changed {
+			v.Others++
+			v.OthersB += it.Size
+		}
 		switch it.Status {
 		case library.New:
 			v.New++
 		case library.Changed:
 			v.Changed++
-		default:
+		case library.InCloud:
 			v.InCloud++
 		}
-		if it.Status != library.InCloud {
+		if it.Status == library.New || it.Status == library.Changed {
 			v.UpBytes += it.Size
 			v.UpFiles++
 		}
 	}
-	return v, nil
+	return v
+}
+
+// CancelScan stops a comparison that is reading the cloud's file list.
+func (a *App) CancelScan() {
+	a.mu.Lock()
+	if a.scanCancel != nil {
+		a.scanCancel()
+		a.scanCancel = nil
+	}
+	a.mu.Unlock()
 }
 
 // Start uploads the new and changed files of the last comparison.
