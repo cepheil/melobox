@@ -133,7 +133,7 @@ func TestApplyAndTheSharedFormat(t *testing.T) {
 	}
 	// Liked Songs first, like in the vector.
 	pls[0], pls[1] = pls[1], pls[0]
-	f := Apply(&coll, pls, time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
+	f := Apply(&coll, pls, nil, time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 
 	want, err := os.ReadFile("../../../testdata/collection-v1.json")
 	if err != nil {
@@ -168,7 +168,7 @@ func TestApplyAndTheSharedFormat(t *testing.T) {
 func TestOneSongMissingFromTwoPlaylistsIsOneTrack(t *testing.T) {
 	var coll collection.Collection
 	e := Entry{Artist: "Portishead", Title: "Glory Box"}
-	Apply(&coll, []Playlist{{ID: "1", Entries: []Entry{e}}, {ID: "2", Entries: []Entry{e, {Artist: "Portishead", Title: "Glory Box - 2014 Remaster"}}}}, time.Now())
+	Apply(&coll, []Playlist{{ID: "1", Entries: []Entry{e}}, {ID: "2", Entries: []Entry{e, {Artist: "Portishead", Title: "Glory Box - 2014 Remaster"}}}}, nil, time.Now())
 	if len(coll.Tracks) != 1 || len(coll.Tracks[0].Playlists) != 2 {
 		t.Fatalf("%+v", coll.Tracks)
 	}
@@ -176,7 +176,7 @@ func TestOneSongMissingFromTwoPlaylistsIsOneTrack(t *testing.T) {
 
 func TestNoPlaylistsIsAnEmptyListNotNull(t *testing.T) {
 	coll := collection.Collection{Tracks: []collection.Track{track("a", "A", "B", "C", collection.Both)}}
-	Apply(&coll, nil, time.Now())
+	Apply(&coll, nil, nil, time.Now())
 	b, _ := json.Marshal(coll)
 	if !strings.Contains(string(b), `"playlists":[]`) {
 		t.Fatalf("%s", b)
@@ -208,14 +208,14 @@ func TestOwnPlaylistPointsAtTheExactFile(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	coll := collection.Collection{Tracks: []collection.Track{b, a}}
-	f := Apply(&coll, []Playlist{p}, now)
+	f := Apply(&coll, []Playlist{p}, nil, now)
 	if coll.Playlists[0].Tracks[0] != "p:a" || f.Playlists[0].Tracks[0].Key != "" || f.Playlists[0].Created != p.Created {
 		t.Fatalf("before upload: %+v %+v", coll.Playlists, f.Playlists)
 	}
 	// Uploaded: the same key is now in the cloud, the phone gets it.
 	a.State, a.Cloud = collection.Both, &collection.CloudFile{Key: a.PC.Key}
 	coll = collection.Collection{Tracks: []collection.Track{b, a}}
-	f = Apply(&coll, []Playlist{p}, now)
+	f = Apply(&coll, []Playlist{p}, nil, now)
 	if f.Playlists[0].Tracks[0].Key != a.PC.Key {
 		t.Fatalf("after upload: %+v", f.Playlists[0].Tracks[0])
 	}

@@ -2,6 +2,7 @@ package playlists
 
 import (
 	"regexp"
+	"strings"
 
 	"melobox.app/desktop/internal/collection"
 )
@@ -55,14 +56,31 @@ func artists(s string) []string {
 type Index struct {
 	byTitle map[string][]int // Norm(title) and bare(title) → tracks
 	byFile  map[string]int   // bucket key (in the cloud or the one a PC file gets) → track
+	byPath  map[string]int   // lowercase PC path with "/" → track
+	byTail  map[string][]int // the last 1–3 parts of the PC path or bucket key, lowercase → tracks
+	byID    map[string]int
 	tracks  []collection.Track
 }
 
 func NewIndex(tracks []collection.Track) *Index {
-	ix := &Index{byTitle: map[string][]int{}, byFile: map[string]int{}, tracks: tracks}
+	ix := &Index{byTitle: map[string][]int{}, byFile: map[string]int{}, byPath: map[string]int{}, byTail: map[string][]int{}, byID: make(map[string]int, len(tracks)), tracks: tracks}
+	tail := func(p string, i int) {
+		parts := strings.Split(strings.ToLower(strings.ReplaceAll(p, `\`, "/")), "/")
+		for n := 1; n <= 3 && n <= len(parts); n++ {
+			k := strings.Join(parts[len(parts)-n:], "/")
+			if l := ix.byTail[k]; len(l) == 0 || l[len(l)-1] != i {
+				ix.byTail[k] = append(l, i)
+			}
+		}
+	}
 	for i, t := range tracks {
+		ix.byID[t.ID] = i
 		if t.PC != nil {
 			ix.byFile[t.PC.Key] = i
+			ix.byPath[strings.ToLower(strings.ReplaceAll(t.PC.Path, `\`, "/"))] = i
+			tail(t.PC.Path, i)
+		} else if t.Cloud != nil {
+			tail(t.Cloud.Key, i)
 		}
 		if t.Cloud != nil {
 			ix.byFile[t.Cloud.Key] = i
@@ -86,17 +104,7 @@ func (ix *Index) Find(e Entry) Match {
 	}
 	want := artists(e.Artist)
 	same := func(t collection.Track) bool {
-		if len(want) == 0 {
-			return true // a line of a text playlist may have no artist
-		}
-		for _, a := range append(artists(t.Artist), artists(t.AlbumArtist)...) {
-			for _, w := range want {
-				if a == w {
-					return true
-				}
-			}
-		}
-		return false
+		return len(want) == 0 || sameArtist(want, t) // a line of a text playlist may have no artist
 	}
 	n, b := collection.Norm(e.Title), bare(e.Title)
 	best, bestScore, how := -1, -1, ""
@@ -160,4 +168,108 @@ func Key(e Entry) string {
 		first = a[0]
 	}
 	return first + "\x00" + bare(e.Title)
+}
+
+// ChoiceKey is what the user's answer about a song is stored under: its first artist and its full
+// title (so "Song" and "Song (Live)" are answered separately).
+func ChoiceKey(e Entry) string {
+	a := artists(e.Artist)
+	first := ""
+	if len(a) > 0 {
+		first = a[0]
+	}
+	return first + "\x00" + collection.Norm(e.Title)
+}
+
+// "(Remastered 2011)", "[2009 Remaster]", " - Remastered", " - 2011 Remaster"
+var (
+	remasterBracket = regexp.MustCompile(`(?i)\s*[(\[][^)\]]*\bremaster(ed)?\b[^)\]]*[)\]]`)
+	remasterTail    = regexp.MustCompile(`(?i)\s+-\s+[^-]*\bremaster(ed)?\b.*$`)
+)
+
+func noRemaster(s string) string {
+	return collection.Norm(remasterTail.ReplaceAllString(remasterBracket.ReplaceAllString(s, ""), ""))
+}
+
+// SameRecording: a loose match that differs only in "Remastered", on the same album and within two
+// seconds — almost always the same recording, so nobody is asked about it.
+func SameRecording(t collection.Track, e Entry) bool {
+	if e.Album == "" || e.DurationMs <= 0 || t.DurationMs <= 0 {
+		return false
+	}
+	d := e.DurationMs - t.DurationMs
+	if d < -2000 || d > 2000 {
+		return false
+	}
+	return noRemaster(t.Title) == noRemaster(e.Title) && noRemaster(t.Album) == noRemaster(e.Album)
+}
+
+// Others lists the other tracks of the entry's artist whose title is the same without version
+// words: the choice offered after "not it".
+func (ix *Index) Others(e Entry, except string) []string {
+	want := artists(e.Artist)
+	out := []string{}
+	seen := map[int]bool{}
+	for _, key := range []string{collection.Norm(e.Title), bare(e.Title)} {
+		for _, i := range ix.byTitle[key] {
+			t := ix.tracks[i]
+			if seen[i] || t.ID == except || bare(t.Title) != bare(e.Title) {
+				continue
+			}
+			seen[i] = true
+			if len(want) == 0 || sameArtist(want, t) {
+				out = append(out, t.ID)
+			}
+		}
+	}
+	return out
+}
+
+func sameArtist(want []string, t collection.Track) bool {
+	for _, a := range append(artists(t.Artist), artists(t.AlbumArtist)...) {
+		for _, w := range want {
+			if a == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// FileKey is the bucket key that names a track: the cloud's, or the one a PC file gets when uploaded.
+func FileKey(t collection.Track) string {
+	if t.Cloud != nil {
+		return t.Cloud.Key
+	}
+	if t.PC != nil {
+		return t.PC.Key
+	}
+	return ""
+}
+
+// ByFile finds a track by its bucket key.
+func (ix *Index) ByFile(key string) (collection.Track, bool) {
+	if i, ok := ix.byFile[key]; ok && key != "" {
+		return ix.tracks[i], true
+	}
+	return collection.Track{}, false
+}
+
+// Resolve matches an entry the way Apply does: the user's answer first, then the tags; a loose
+// match that differs only in "Remastered" on the same album and length counts as sure.
+func (ix *Index) Resolve(e Entry, chosen map[string]collection.Choice) Match {
+	m := ix.Find(e)
+	if x, ok := chosen[ChoiceKey(e)]; ok && e.File == "" {
+		if x.File == "" {
+			return Match{} // "I don't have it"
+		}
+		if t, ok := ix.ByFile(x.File); ok {
+			return Match{TrackID: t.ID, How: Sure}
+		}
+		return m // the chosen file is gone: the matching decides again
+	}
+	if m.How == Loose && SameRecording(ix.tracks[ix.byID[m.TrackID]], e) {
+		m.How = Sure
+	}
+	return m
 }

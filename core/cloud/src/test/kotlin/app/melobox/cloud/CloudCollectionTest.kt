@@ -27,6 +27,17 @@ class CloudCollectionTest {
     }
 
     @Test
+    fun theProgramsAnswersAreIgnored() {
+        // "choices": the Windows program's answers about uncertain matches; the phone needs only the playlists.
+        val parsed = CloudCollection.parse(
+            """{"format":1,"playlists":[{"id":"a","name":"A","tracks":[{"artist":"X","title":"Y","key":"k","store":"s"}]}],
+               "choices":[{"song":"x\u0000y","artist":"X","title":"Y","file":"k"}]}""".toByteArray(),
+        )
+        val songs = (parsed as CloudCollection.Parsed.Playlists).playlists.single().songs
+        assertEquals("k", songs.single().key)
+    }
+
+    @Test
     fun aNewerFormatIsNotMisread() {
         val parsed = CloudCollection.parse("""{"format": 2, "playlists": [{"id": "x", "tracks": []}]}""".toByteArray())
         assertEquals(CloudCollection.Parsed.NewerFormat, parsed)

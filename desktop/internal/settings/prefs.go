@@ -8,6 +8,11 @@ import (
 // Prefs are the program's ordinary settings (prefs.json): nothing secret.
 type Prefs struct {
 	MusicFolder string `json:"musicFolder,omitempty"` // the folder the collection reads
+	// Plugins: the ones turned off (built-in ones too: "spotify", "file"), developer mode and the
+	// folders of the user's own plugins outside the plugins folder (dropped onto the window).
+	PluginsOff []string `json:"pluginsOff,omitempty"`
+	PluginDev  bool     `json:"pluginDev,omitempty"`
+	PluginDirs []string `json:"pluginDirs,omitempty"`
 }
 
 func LoadPrefs() Prefs {

@@ -17,5 +17,6 @@ Melobox itself is licensed under the [GNU GPL v3.0 only](LICENSE). It includes o
 | [Onest](https://github.com/simpals/onest), [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | `site/assets/fonts` (Windows program) | SIL OFL 1.1 ([text](site/assets/fonts/OFL.txt)) |
 | [Wails](https://wails.io) | Windows program (`desktop/`) | MIT |
 | [go-qrcode](https://github.com/skip2/go-qrcode) | Windows program (`desktop/`) | MIT |
+| [goja](https://github.com/dop251/goja) with [regexp2](https://github.com/dlclark/regexp2), [sourcemap](https://github.com/go-sourcemap/sourcemap), [pprof/profile](https://github.com/google/pprof) | Windows program: the plugins' JavaScript sandbox | MIT; regexp2 MIT; sourcemap BSD-2-Clause; pprof Apache 2.0 |
 
 Test-only dependencies (JUnit, Robolectric, AndroidX Test) are not part of the app.

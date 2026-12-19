@@ -1,6 +1,7 @@
 package playlists
 
 import (
+	"encoding/csv"
 	"fmt"
 	"strings"
 
@@ -32,3 +33,30 @@ func M3U8(name string, tracks []collection.Track) (string, int) {
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// CSV writes a playlist as a table for spreadsheets and other services: UTF-8 with a BOM and CRLF,
+// so Excel opens it right; Melobox reads it back (the header names are in headerWords).
+func CSV(tracks []collection.Track) []byte {
+	var b strings.Builder
+	b.WriteString("\ufeff")
+	w := csv.NewWriter(&b)
+	w.UseCRLF = true
+	_ = w.Write([]string{"Artist", "Title", "Album", "Duration", "File on this computer", "In the cloud"})
+	for _, t := range tracks {
+		dur := ""
+		if t.DurationMs > 0 {
+			s := (t.DurationMs + 500) / 1000
+			dur = fmt.Sprintf("%d:%02d", s/60, s%60)
+		}
+		pc, cloud := "", ""
+		if t.PC != nil {
+			pc = t.PC.Path
+		}
+		if t.Cloud != nil {
+			cloud = t.Cloud.Key
+		}
+		_ = w.Write([]string{t.Artist, t.Title, t.Album, dur, pc, cloud})
+	}
+	w.Flush()
+	return []byte(b.String())
+}

@@ -1,5 +1,23 @@
 export namespace collection {
 	
+	export class Choice {
+	    song: string;
+	    artist: string;
+	    title: string;
+	    file?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Choice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.song = source["song"];
+	        this.artist = source["artist"];
+	        this.title = source["title"];
+	        this.file = source["file"];
+	    }
+	}
 	export class CloudCount {
 	    store: string;
 	    files: number;
@@ -28,6 +46,34 @@ export namespace collection {
 	        this.store = source["store"];
 	        this.key = source["key"];
 	        this.size = source["size"];
+	    }
+	}
+	export class Unsure {
+	    song: string;
+	    artist: string;
+	    title: string;
+	    album?: string;
+	    durationMs?: number;
+	    playlists: number[];
+	    trackId: string;
+	    fileKey: string;
+	    others: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Unsure(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.song = source["song"];
+	        this.artist = source["artist"];
+	        this.title = source["title"];
+	        this.album = source["album"];
+	        this.durationMs = source["durationMs"];
+	        this.playlists = source["playlists"];
+	        this.trackId = source["trackId"];
+	        this.fileKey = source["fileKey"];
+	        this.others = source["others"];
 	    }
 	}
 	export class Playlist {
@@ -145,6 +191,8 @@ export namespace collection {
 	    saveError?: string;
 	    copies: number;
 	    copiesBytes: number;
+	    unsure: Unsure[];
+	    choices: Choice[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Collection(source);
@@ -162,6 +210,8 @@ export namespace collection {
 	        this.saveError = source["saveError"];
 	        this.copies = source["copies"];
 	        this.copiesBytes = source["copiesBytes"];
+	        this.unsure = this.convertValues(source["unsure"], Unsure);
+	        this.choices = this.convertValues(source["choices"], Choice);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -182,6 +232,7 @@ export namespace collection {
 		    return a;
 		}
 	}
+	
 	
 	
 
@@ -294,6 +345,124 @@ export namespace main {
 	        this.total = source["total"];
 	    }
 	}
+	export class ImportDone {
+	    coll: collection.Collection;
+	    added: string[];
+	    same: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportDone(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.coll = this.convertValues(source["coll"], collection.Collection);
+	        this.added = source["added"];
+	        this.same = source["same"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportRequest {
+	    path: string;
+	    text: string;
+	    name: string;
+	    titleFirst: boolean;
+	    columns?: playlists.Columns;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.text = source["text"];
+	        this.name = source["name"];
+	        this.titleFirst = source["titleFirst"];
+	        this.columns = this.convertValues(source["columns"], playlists.Columns);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportView {
+	    kind: string;
+	    file: string;
+	    from: string;
+	    lines: number;
+	    header: string[];
+	    columns?: playlists.Columns;
+	    skipped: string[];
+	    skippedN: number;
+	    playlists: playlists.Preview[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.file = source["file"];
+	        this.from = source["from"];
+	        this.lines = source["lines"];
+	        this.header = source["header"];
+	        this.columns = this.convertValues(source["columns"], playlists.Columns);
+	        this.skipped = source["skipped"];
+	        this.skippedN = source["skippedN"];
+	        this.playlists = this.convertValues(source["playlists"], playlists.Preview);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Invite {
 	    text: string;
 	    qr: string;
@@ -368,6 +537,84 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class PluginLog {
+	    time: string;
+	    plugin: string;
+	    text: string;
+	    error?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginLog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.time = source["time"];
+	        this.plugin = source["plugin"];
+	        this.text = source["text"];
+	        this.error = source["error"];
+	    }
+	}
+	export class PluginRequest {
+	    id: string;
+	    kind: string;
+	    path: string;
+	    text: string;
+	    url: string;
+	    lang: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.path = source["path"];
+	        this.text = source["text"];
+	        this.url = source["url"];
+	        this.lang = source["lang"];
+	    }
+	}
+	export class PluginsView {
+	    root: string;
+	    dev: boolean;
+	    off: string[];
+	    plugins: plugins.Info[];
+	    log: PluginLog[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PluginsView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.root = source["root"];
+	        this.dev = source["dev"];
+	        this.off = source["off"];
+	        this.plugins = this.convertValues(source["plugins"], plugins.Info);
+	        this.log = this.convertValues(source["log"], PluginLog);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ReadKey {
 	    id: string;
 	    accessKey: string;
@@ -415,6 +662,148 @@ export namespace main {
 	        this.bytes = source["bytes"];
 	        this.quota = source["quota"];
 	        this.used = source["used"];
+	    }
+	}
+
+}
+
+export namespace playlists {
+	
+	export class Columns {
+	    artist: number;
+	    title: number;
+	    album: number;
+	    duration: number;
+	    file: number;
+	    playlist: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Columns(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.artist = source["artist"];
+	        this.title = source["title"];
+	        this.album = source["album"];
+	        this.duration = source["duration"];
+	        this.file = source["file"];
+	        this.playlist = source["playlist"];
+	    }
+	}
+	export class Row {
+	    artist: string;
+	    title: string;
+	    album?: string;
+	    durationMs?: number;
+	    file?: string;
+	    state: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Row(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.artist = source["artist"];
+	        this.title = source["title"];
+	        this.album = source["album"];
+	        this.durationMs = source["durationMs"];
+	        this.file = source["file"];
+	        this.state = source["state"];
+	    }
+	}
+	export class Preview {
+	    name: string;
+	    total: number;
+	    found: number;
+	    unsure: number;
+	    none: number;
+	    rows: Row[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Preview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.total = source["total"];
+	        this.found = source["found"];
+	        this.unsure = source["unsure"];
+	        this.none = source["none"];
+	        this.rows = this.convertValues(source["rows"], Row);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace plugins {
+	
+	export class Info {
+	    id: string;
+	    name: string;
+	    description: string;
+	    icon: string;
+	    iconPng?: string;
+	    version: string;
+	    kind: string;
+	    input: string[];
+	    files: string[];
+	    urls: string[];
+	    net: string[];
+	    collection: boolean;
+	    author?: string;
+	    homepage?: string;
+	    yours: boolean;
+	    linked?: boolean;
+	    dir: string;
+	    error?: string;
+	    installed?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Info(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.icon = source["icon"];
+	        this.iconPng = source["iconPng"];
+	        this.version = source["version"];
+	        this.kind = source["kind"];
+	        this.input = source["input"];
+	        this.files = source["files"];
+	        this.urls = source["urls"];
+	        this.net = source["net"];
+	        this.collection = source["collection"];
+	        this.author = source["author"];
+	        this.homepage = source["homepage"];
+	        this.yours = source["yours"];
+	        this.linked = source["linked"];
+	        this.dir = source["dir"];
+	        this.error = source["error"];
+	        this.installed = source["installed"];
 	    }
 	}
 

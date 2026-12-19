@@ -1,0 +1,11 @@
+{
+  "id": "decades",
+  "api": 1,
+  "kind": "generator",
+  "version": "1.0.0",
+  "name": { "en": "By decade", "ru": "По десятилетиям" },
+  "description": { "en": "A playlist for every decade, from the years in the tags.", "ru": "Плейлист на каждое десятилетие — по году в тегах." },
+  "icon": "📅",
+  "author": "Melobox",
+  "permissions": { "collection": "read" }
+}

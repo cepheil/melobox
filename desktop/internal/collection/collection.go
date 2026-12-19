@@ -90,16 +90,44 @@ type Collection struct {
 	Clouds     []CloudCount `json:"clouds"`
 	PCFiles    int          `json:"pcFiles"`
 	CloudFiles int          `json:"cloudFiles"`
-	Tracks     []Track    `json:"tracks"`
-	Unreadable int        `json:"unreadable"` // files whose tags couldn't be read (names come from the path)
-	Playlists  []Playlist `json:"playlists"`
-	SaveError  string     `json:"saveError,omitempty"` // collection.json couldn't be written to the cloud
+	Tracks     []Track      `json:"tracks"`
+	Unreadable int          `json:"unreadable"` // files whose tags couldn't be read (names come from the path)
+	Playlists  []Playlist   `json:"playlists"`
+	SaveError  string       `json:"saveError,omitempty"` // collection.json couldn't be written to the cloud
 	// Copies: tracks found in more than one storage, and the bytes their extra copies take.
 	Copies      int   `json:"copies"`
 	CopiesBytes int64 `json:"copiesBytes"`
+	// Unsure: playlist songs paired with a file only loosely (another version?), for the user
+	// to check; Choices: the answers already given (kept in collection.json).
+	Unsure  []Unsure `json:"unsure"`
+	Choices []Choice `json:"choices"`
 	// CloudKeys is every object of every storage (store → key), to know which folder covers are
 	// already there.
 	CloudKeys map[string]map[string]bool `json:"-"`
+}
+
+// Choice is the user's answer about a playlist song the program wasn't sure of: it is this file
+// (its bucket key, the one it has or gets when uploaded), or there is no file ("").
+type Choice struct {
+	Song   string `json:"song"` // playlists.ChoiceKey of the song
+	Artist string `json:"artist"`
+	Title  string `json:"title"`
+	File   string `json:"file,omitempty"`
+}
+
+// Unsure is a playlist song paired with a file only loosely (the titles differ in version words).
+type Unsure struct {
+	Song       string `json:"song"` // playlists.ChoiceKey: what an answer is stored under
+	Artist     string `json:"artist"`
+	Title      string `json:"title"`
+	Album      string `json:"album,omitempty"`
+	DurationMs int64  `json:"durationMs,omitempty"`
+	Playlists  []int  `json:"playlists"` // indexes into Collection.Playlists
+	TrackID    string `json:"trackId"`   // the file it was paired with
+	// FileKey is that file's bucket key, the value of a "that's it" answer.
+	FileKey string `json:"fileKey"`
+	// Others: other tracks of the same artist with a close title (other versions).
+	Others []string `json:"others"`
 }
 
 // Reader reads tags; the real one opens files and makes ranged requests, tests fake it.

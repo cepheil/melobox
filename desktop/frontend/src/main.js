@@ -4,7 +4,8 @@ import logo from "../../../site/assets/logo.svg";
 import {
   Storages, Usage, Connect, Disconnect, SetMain, RenameStorage, SetLimit, PhoneQR, YandexPhoneReady, Unfinished, DiscardUnfinished, ChooseFolder, Scan,
   Start, Progress, Pause, Resume, Stop, RetryFailed,
-  Sources, ChooseMusicFolder, BuildCollection, UploadTracks, ForgetCollection, ImportSpotify, RemovePlaylist, CreatePlaylist, RenamePlaylist, ExportM3U8,
+  Sources, ChooseMusicFolder, BuildCollection, UploadTracks, ForgetCollection, ImportSpotify, RemovePlaylist, CreatePlaylist, RenamePlaylist, ExportM3U8, ExportCSV, ChooseImportFile, PreviewImport, AddImport, Decide, Undecide,
+  Plugins, SetPluginOn, SetPluginDev, RemovePlugin, OpenPluginsFolder, ChoosePluginPackage, InspectPlugin, InstallPlugin, LinkPluginFolder, ChoosePluginFile, RunPlugin, StopPlugin, Version,
   YandexAvailable, StartYandex, WaitYandex, CancelYandex, PhoneQRMicrosoft, StartYandexPhone, WaitYandexPhone, GoogleAvailable, SignInGoogle, MicrosoftAvailable, SignInMicrosoft, CancelSignIn,
 } from "../wailsjs/go/main/App";
 import { EventsOn, BrowserOpenURL, ClipboardSetText } from "../wailsjs/runtime/runtime";
@@ -61,7 +62,19 @@ const T = ru ? {
   plPcOnly: (n) => `${n} ${plural(n, ["песня есть", "песни есть", "песен есть"])} только на компьютере — телефон ${n === 1 ? "её" : "их"} не видит.`,
   plUpAll: (n) => `Загрузить ${n} в облако`,
   plNone: (n) => `${n} ${plural(n, ["песни", "песен", "песен"])} нет в коллекции — на телефоне ${n === 1 ? "она будет серой" : "они будут серыми"}. Кнопка «Найти» подскажет, где взять.`,
-  plUnsure: (n) => `Под вопросом: ${n}. Название совпало без слов версии (Remastered, Live…). Нажмите на песню, чтобы сравнить.`,
+  plUnsure: (n) => `Под вопросом: ${n}. Название совпало без слов версии (Remastered, Live…).`,
+  chkStrip: (n) => `≈ Под вопросом: ${n} — ${plural(n, ["песня нашлась", "песни нашлись", "песен нашлись"])} не точно (Remastered, Live…).`, chkGo: "Проверить",
+  chkTitle: "Под вопросом", chkLead: "Песня из плейлиста и файл похожи, но не совпали точно — обычно это другая версия (Remastered, Live, Radio Edit). Решите один раз: программа запомнит ответ и при следующем импорте не спросит.",
+  chkOf: (i, n) => `${i} из ${n}`, chkInPl: "В плейлисте", chkInColl: "Файл в коллекции", chkLists: "Плейлисты",
+  chkSameLen: "длина та же", chkLen: (s) => `длина ${s > 0 ? "+" : "−"}${Math.abs(s)} с`, chkWhy: "Отличаются слова версии — проверьте, та ли это запись.",
+  chkYes: "✓ Это он", chkNo: "✕ Не он", chkSkip: "Пропустить",
+  chkHint: "<b>Это он</b> — если этот файл подходит вместо песни из плейлиста: та же песня, пусть и переизданная (Remastered) или короче (Radio Edit). Зелёное «длина та же» — почти наверняка та же запись. <b>Не он</b> — если это другая запись, которая вам не нужна (концертная, ремикс): выберете другую версию или оставите «Нет файла». Сомневаетесь — жмите «Это он»: песня будет играть на телефоне, а ответ можно вернуть.",
+  chkBulk: (n, al) => `В альбоме «${al}» под вопросом ещё ${n} ${plural(n, ["песня", "песни", "песен"])} с тем же отличием.`, chkBulkYes: (n) => `Это они — все ${n}`,
+  chkAlt: "Тогда какой?", chkAltLead: "Другие версии этой песни в коллекции:", chkAltNone: "Других версий этой песни в коллекции нет.", chkTake: "Взять этот",
+  chkFind: "Найти в коллекции: исполнитель или название…", chkNoFile: "Такого файла у меня нет — «Нет файла»", chkCancel: "Отмена",
+  chkDone: "Проверено", chkUndo: "Вернуть", chkToNone: "нет файла", chkToFile: "файл",
+  chkFin: "Всё проверено", chkFinSub: "Ответы сохранены в коллекции (в облаке): другой компьютер и новый импорт Spotify их учтут. Изменить ответ — «Вернуть» в списке.",
+  chkOpen: "Проверить эту песню",
   legend: "☁ — в облаке, играет на телефоне · 💻 — на компьютере",
   hInColl: "В коллекции", findBtn: "Найти", inCloud: "В облаке: играет на телефоне", onPc: "На компьютере",
   upAllPc: (n) => `Загрузить все ${n} в облако`,
@@ -85,7 +98,45 @@ const T = ru ? {
   unsure: "Совпало без слов версии (Remastered, Radio Edit…): проверьте, та ли это запись.", inPl: "в плейлисте",
   liked: "Любимые треки",
   addPlTitle: "Добавить плейлисты", addPlLead: "Плейлисты добавляются поверх коллекции: каждый трек ищется среди ваших файлов. Чего нет — видно как «Нет файла».",
-  srcSpotify: "Spotify", srcSpotifySub: "Архив «Данные аккаунта»", srcFile: "M3U, CSV, текст", srcFileSub: "Скоро", srcMore: "Другие сервисы", srcMoreSub: "позже — через плагины",
+  srcSpotify: "Spotify", srcSpotifySub: "Архив «Данные аккаунта»", srcFile: "M3U, CSV, текст", srcFileSub: "Из другого плеера, выгрузки или списком «Исполнитель — Название»",
+  fiTitle: "Плейлист из файла или списка", fiLead: "Файл из другого плеера или выгрузки, или просто список песен. Каждая песня ищется в коллекции — как при импорте Spotify.",
+  fiDrop: "Перетащите файл в окно", fiDropSub: ".m3u, .m3u8, .csv или .txt", fiChoose: "Выбрать файл",
+  fiPaste: "Или вставьте список", fiPastePh: "Кино — Кукушка\nЗемфира — Хочешь?\n1. Сплин - Выхода нет 4:12", fiPasteGo: "Разобрать",
+  fiPasteHint: "Одна песня в строке: «Исполнитель — Название». Номера, длительность и лишние строки («Explicit», «прослушиваний») программа уберёт сама.",
+  fiWhereT: "Где взять файл", fiWhere: ["<b>AIMP, foobar2000, Winamp, VLC, MusicBee</b> — «Сохранить плейлист» → M3U8.", "<b>Плейлист Spotify сразу, без ожидания архива</b> — exportify.net → CSV.", "<b>Яндекс Музыка, Apple Music, YouTube Music</b> — TuneMyMusic или Soundiiz → CSV; или выделите песни на странице плейлиста и вставьте текстом.", "<b>Список от друга</b> — просто вставьте текст."],
+  fiName: "Название плейлиста", fiFmt: "Формат", fiFrom: "похоже на", fiCols: "Столбцы", fiNone: "— нет —", fiPl: "Плейлист",
+  fiArtist: "Исполнитель", fiTitleCol: "Название", fiAlbum: "Альбом", fiDur: "Длина", fiFile: "Путь к файлу", fiState: "В коллекции",
+  fiOrder: "Порядок в строке", fiAT: "Исполнитель — Название", fiTA: "Название — Исполнитель", fiText: "вставленный список",
+  fiLines: (n) => `${n} ${plural(n, ["строка", "строки", "строк"])}`, fiFirst: (n) => `Первые строки из ${n}:`,
+  fiOk: "✓ есть", fiQ: "≈ под вопросом", fiNo: "нет файла",
+  fiSum: (a, b, c) => `<span class="ok">✓ Найдено: ${a}</span><span class="q">≈ Под вопросом: ${b}</span><span class="no">Нет файла: ${c}</span>`,
+  fiMany: (n) => `В файле ${n} ${plural(n, ["плейлист", "плейлиста", "плейлистов"])}:`,
+  fiSkipped: (n) => `Пропущено строк, не похожих на песню: ${n}`, fiSame: (n) => `Плейлист «${n}» уже есть. Если песни те же — ничего не изменится; если другие — новый добавится рядом, с номером в названии.`,
+  fiAdd: (n) => `Добавить плейлист «${n}»`, fiAddN: (n) => `Добавить ${n} ${plural(n, ["плейлист", "плейлиста", "плейлистов"])}`, fiReading: "Читаю…",
+  fiAdded: (l) => `✓ Добавлено: ${l.map((x) => `«${x}»`).join(", ")}`, fiSameDone: (l) => `Без изменений — такие же уже есть: ${l.map((x) => `«${x}»`).join(", ")}`,
+  fiOpen: "Открыть", fiCheck: "Проверить «под вопросом»", fiMore: "Ещё один файл",
+  fiNoSongs: "Не нашлось ни одной песни. Для текста нужен вид «Исполнитель — Название», для CSV — столбец с названием.", fiNotPl: "Это не файл плейлиста: нужен .m3u, .m3u8, .csv или .txt.", fiBig: "Файл слишком большой (больше 20 МБ).",
+  pgTitle: "Плагины", pgLead: "Плагины добавляют программе новые способы получить плейлисты: прочитать файл другого приложения или страницу сервиса, собрать плейлист из коллекции. Ставятся как моды в игре — перетащите файл в окно.",
+  pgHow: "Как работают плагины", pgFolder: "Открыть папку плагинов", pgDrop: "Перетащите файл .melobox-plugin", pgDropSub: "или нажмите, чтобы выбрать. Папку со своим плагином тоже можно перетащить.",
+  pgInstalled: "Установлены", pgBuiltIn: "встроенный", pgYours: "ваш", pgRemove: "Удалить", pgNone: "Других плагинов пока нет.",
+  pgSpotify: "Плейлисты и «Любимые треки» из архива «Данные аккаунта»", pgFile: "M3U, CSV и списки «Исполнитель — Название»",
+  pgKind: { importer: "импорт плейлистов", generator: "плейлисты из коллекции" },
+  cFile: (l) => `файлы: ${l}`, cText: "текст", cUrl: (l) => `ссылки: ${l}`, cNet: (l) => `сеть: ${l}`, cColl: "коллекция: чтение", cNothing: "без доступа к сети",
+  pgDev: "Режим разработчика", pgDevSub: "Показывает ваши плагины из папки и перетащенные папки. Плагин перечитывается при каждом запуске: сохранили файл — запускайте снова. Ниже — журнал.",
+  pgLog: "Журнал", pgLogEmpty: "Пока пусто. Запустите плагин: «Плейлисты» → «+ Добавить плейлисты».", pgReload: "Обновить список",
+  pgRmTitle: (n) => `Удалить плагин «${n}»?`, pgRmNote: "Плагин и его сохранённые настройки удалятся. Плейлисты, которые он добавил, останутся.",
+  pgUnlinkNote: "Папка останется на месте — программа просто перестанет её показывать.",
+  pgAskTitle: "Установить плагин?", pgAskUpd: (a, b) => `Обновление: ${a} → ${b}`, pgAskLead: "Плагин сможет:",
+  pFile: (l) => `открывать файлы, которые вы выберете (${l})`, pText: "читать текст, который вы вставите", pUrl: (l) => `открывать ссылки на ${l}`,
+  pNet: (l) => `обращаться к сайтам: ${l}`, pColl: "видеть список треков коллекции: названия, исполнителей, альбомы, годы, жанры, длительность", pNoNet: "в интернет он не ходит",
+  pgAskNote: "Ключи облака и входы в аккаунты плагину недоступны никогда. Он ничего не удаляет и не загружает — только возвращает плейлисты, а добавлять ли их, решаете вы.",
+  pgInstall: "Установить", pgOk: (n) => `Плагин «${n}» установлен. Он появился в «Плейлисты» → «+ Добавить плейлисты».`, pgLinked: "Папка добавлена, режим разработчика включён.",
+  pgAuthor: "Автор", pgSite: "Сайт", pgNotPkg: "Сюда перетаскивают файл .melobox-plugin или папку со своим плагином.",
+  plFile: (l) => `Перетащите файл (${l}) в окно`, plPaste: "Или вставьте текст", plPasteOnly: "Вставьте текст", plUrl: "Ссылка", plUrlGo: "Открыть",
+  plGen: "Собрать плейлисты", plGenLead: "Плагин посмотрит на коллекцию и предложит плейлисты. Вы увидите их до того, как добавлять.",
+  plSrc: "Откуда", plMany: (n) => `Плагин предлагает ${n} ${plural(n, ["плейлист", "плейлиста", "плейлистов"])}:`, plRunning: "Плагин работает…", plStop: "Остановить", plFrom: "плагин", plTracks: (n) => `${n} ${plural(n, ["песня", "песни", "песен"])}`,
+  srcPlugins: "Плагины", srcPluginsSub: "Другие сервисы и форматы — плагинами", srcPluginsLink: "Плагины",
+  mExportCsv: "Сохранить как CSV…", srcList: "Список", srcMore: "Другие сервисы", srcMoreSub: "позже — через плагины",
   spTitle: "Импорт из Spotify", spSteps: [
     "Откройте <a href=\"#\" data-act=\"spPrivacy\">spotify.com → Аккаунт → Конфиденциальность</a>.",
     "Внизу, в «Скачать свои данные», отметьте <b>Данные аккаунта</b> и нажмите «Запросить данные».",
@@ -240,7 +291,19 @@ const T = ru ? {
   plPcOnly: (n) => `${n} ${n === 1 ? "song is" : "songs are"} only on this computer — the phone can't see ${n === 1 ? "it" : "them"}.`,
   plUpAll: (n) => `Upload ${n} to the cloud`,
   plNone: (n) => `${n} ${n === 1 ? "song isn't" : "songs aren't"} in the collection — greyed out on the phone. “Find” suggests where to get ${n === 1 ? "it" : "them"}.`,
-  plUnsure: (n) => `Uncertain: ${n}. The title matched without version words (Remastered, Live…). Click a song to compare.`,
+  plUnsure: (n) => `Uncertain: ${n}. The title matched without version words (Remastered, Live…).`,
+  chkStrip: (n) => `≈ Uncertain: ${n} — ${n === 1 ? "a song" : "songs"} matched not exactly (Remastered, Live…).`, chkGo: "Check",
+  chkTitle: "Uncertain", chkLead: "The playlist's song and the file are close but not the same — usually another version (Remastered, Live, Radio Edit). Decide once: the program remembers the answer and won't ask again on the next import.",
+  chkOf: (i, n) => `${i} of ${n}`, chkInPl: "In the playlist", chkInColl: "File in the collection", chkLists: "Playlists",
+  chkSameLen: "same length", chkLen: (s) => `length ${s > 0 ? "+" : "−"}${Math.abs(s)} s`, chkWhy: "The version words differ — check it's the right recording.",
+  chkYes: "✓ That's it", chkNo: "✕ Not it", chkSkip: "Skip",
+  chkHint: "<b>That's it</b> — if this file will do instead of the playlist's song: the same song, even remastered or shorter (Radio Edit). A green “same length” almost surely means the same recording. <b>Not it</b> — if it's another recording you don't want (live, a remix): pick another version or leave it as “No file”. Not sure? Press “That's it”: the song plays on the phone, and the answer can be undone.",
+  chkBulk: (n, al) => `${n} more uncertain ${n === 1 ? "song" : "songs"} in “${al}” with the same difference.`, chkBulkYes: (n) => `That's them — all ${n}`,
+  chkAlt: "Which one, then?", chkAltLead: "Other versions of this song in the collection:", chkAltNone: "No other versions of this song in the collection.", chkTake: "Take this one",
+  chkFind: "Find in the collection: artist or title…", chkNoFile: "I don't have it — “No file”", chkCancel: "Cancel",
+  chkDone: "Checked", chkUndo: "Undo", chkToNone: "no file", chkToFile: "file",
+  chkFin: "All checked", chkFinSub: "The answers are saved in the collection (in the cloud): another computer and a new Spotify import respect them. To change one, Undo it in the list.",
+  chkOpen: "Check this song",
   legend: "☁ — in the cloud, plays on the phone · 💻 — on this computer",
   hInColl: "In the collection", findBtn: "Find", inCloud: "In the cloud: plays on the phone", onPc: "On this computer",
   upAllPc: (n) => `Upload all ${n} to the cloud`,
@@ -264,7 +327,45 @@ const T = ru ? {
   unsure: "Matched without version words (Remastered, Radio Edit…): check it's the right recording.", inPl: "in the playlist",
   liked: "Liked Songs",
   addPlTitle: "Add playlists", addPlLead: "Playlists go on top of the collection: every track is looked for among your files. What's missing shows as “No file”.",
-  srcSpotify: "Spotify", srcSpotifySub: "The “Account data” archive", srcFile: "M3U, CSV, text", srcFileSub: "Soon", srcMore: "Other services", srcMoreSub: "later, through plugins",
+  srcSpotify: "Spotify", srcSpotifySub: "The “Account data” archive", srcFile: "M3U, CSV, text", srcFileSub: "From another player, an export or as “Artist — Title” lines",
+  fiTitle: "A playlist from a file or a list", fiLead: "A file from another player or an export, or just a list of songs. Every song is looked up in the collection — the same as the Spotify import.",
+  fiDrop: "Drop a file onto the window", fiDropSub: ".m3u, .m3u8, .csv or .txt", fiChoose: "Choose a file",
+  fiPaste: "Or paste a list", fiPastePh: "Radiohead — Karma Police\nPortishead — Glory Box\n1. Air - La femme d'argent 7:11", fiPasteGo: "Read it",
+  fiPasteHint: "One song per line: “Artist — Title”. Numbers, lengths and stray lines (“Explicit”, “plays”) are removed by the program.",
+  fiWhereT: "Where to get a file", fiWhere: ["<b>AIMP, foobar2000, Winamp, VLC, MusicBee</b> — “Save playlist” → M3U8.", "<b>A Spotify playlist right away, without waiting for the archive</b> — exportify.net → CSV.", "<b>Apple Music, YouTube Music, Yandex Music</b> — TuneMyMusic or Soundiiz → CSV; or select the songs on the playlist page and paste them as text.", "<b>A list from a friend</b> — just paste the text."],
+  fiName: "Playlist name", fiFmt: "Format", fiFrom: "looks like", fiCols: "Columns", fiNone: "— none —", fiPl: "Playlist",
+  fiArtist: "Artist", fiTitleCol: "Title", fiAlbum: "Album", fiDur: "Length", fiFile: "File path", fiState: "In the collection",
+  fiOrder: "Order in a line", fiAT: "Artist — Title", fiTA: "Title — Artist", fiText: "a pasted list",
+  fiLines: (n) => `${n} ${n === 1 ? "line" : "lines"}`, fiFirst: (n) => `First lines of ${n}:`,
+  fiOk: "✓ found", fiQ: "≈ uncertain", fiNo: "no file",
+  fiSum: (a, b, c) => `<span class="ok">✓ Found: ${a}</span><span class="q">≈ Uncertain: ${b}</span><span class="no">No file: ${c}</span>`,
+  fiMany: (n) => `${n} playlists in the file:`,
+  fiSkipped: (n) => `Lines skipped as not songs: ${n}`, fiSame: (n) => `There is already a playlist “${n}”. Same songs — nothing changes; other songs — the new one is added next to it, with a number in the name.`,
+  fiAdd: (n) => `Add the playlist “${n}”`, fiAddN: (n) => `Add ${n} playlists`, fiReading: "Reading…",
+  fiAdded: (l) => `✓ Added: ${l.map((x) => `“${x}”`).join(", ")}`, fiSameDone: (l) => `No changes — the same ones are already here: ${l.map((x) => `“${x}”`).join(", ")}`,
+  fiOpen: "Open", fiCheck: "Check the uncertain ones", fiMore: "Another file",
+  fiNoSongs: "No songs found. Text needs “Artist — Title” lines; a CSV needs a title column.", fiNotPl: "Not a playlist file: it takes .m3u, .m3u8, .csv or .txt.", fiBig: "The file is too big (over 20 MB).",
+  pgTitle: "Plugins", pgLead: "Plugins add new ways to get playlists: read another app's file or a service's page, build playlists from the collection. They install like game mods: drop a file onto the window.",
+  pgHow: "How plugins work", pgFolder: "Open the plugins folder", pgDrop: "Drop a .melobox-plugin file", pgDropSub: "or click to choose one. You can drop a folder with your own plugin too.",
+  pgInstalled: "Installed", pgBuiltIn: "built-in", pgYours: "yours", pgRemove: "Remove", pgNone: "No other plugins yet.",
+  pgSpotify: "Playlists and Liked Songs from the “Account data” archive", pgFile: "M3U, CSV and “Artist — Title” lists",
+  pgKind: { importer: "playlist import", generator: "playlists from the collection" },
+  cFile: (l) => `files: ${l}`, cText: "text", cUrl: (l) => `links: ${l}`, cNet: (l) => `net: ${l}`, cColl: "collection: read", cNothing: "no network",
+  pgDev: "Developer mode", pgDevSub: "Shows your own plugins from the folder and dropped folders. A plugin is read again on every run: save the file and run it again. The log is below.",
+  pgLog: "Log", pgLogEmpty: "Empty so far. Run a plugin: Playlists → + Add playlists.", pgReload: "Refresh the list",
+  pgRmTitle: (n) => `Remove the plugin “${n}”?`, pgRmNote: "The plugin and its saved settings are deleted. The playlists it added stay.",
+  pgUnlinkNote: "The folder stays where it is: the program just stops showing it.",
+  pgAskTitle: "Install this plugin?", pgAskUpd: (a, b) => `Update: ${a} → ${b}`, pgAskLead: "The plugin will be able to:",
+  pFile: (l) => `open files you choose (${l})`, pText: "read text you paste", pUrl: (l) => `open links to ${l}`,
+  pNet: (l) => `talk to these sites: ${l}`, pColl: "see the collection's track list: titles, artists, albums, years, genres, lengths", pNoNet: "it doesn't go online",
+  pgAskNote: "Cloud keys and account sign-ins are never available to plugins. A plugin deletes and uploads nothing: it only returns playlists, and you decide whether to add them.",
+  pgInstall: "Install", pgOk: (n) => `The plugin “${n}” is installed. Find it in Playlists → + Add playlists.`, pgLinked: "Folder added, developer mode is on.",
+  pgAuthor: "Author", pgSite: "Website", pgNotPkg: "Drop a .melobox-plugin file here, or a folder with your own plugin.",
+  plFile: (l) => `Drop a file (${l}) onto the window`, plPaste: "Or paste text", plPasteOnly: "Paste text", plUrl: "Link", plUrlGo: "Open",
+  plGen: "Build playlists", plGenLead: "The plugin looks at the collection and suggests playlists. You see them before adding.",
+  plSrc: "From", plMany: (n) => `The plugin suggests ${n} playlists:`, plRunning: "The plugin is working…", plStop: "Stop", plFrom: "plugin", plTracks: (n) => `${n} ${n === 1 ? "song" : "songs"}`,
+  srcPlugins: "Plugins", srcPluginsSub: "Other services and formats, through plugins", srcPluginsLink: "Plugins",
+  mExportCsv: "Save as CSV…", srcList: "List", srcMore: "Other services", srcMoreSub: "later, through plugins",
   spTitle: "Import from Spotify", spSteps: [
     "Open <a href=\"#\" data-act=\"spPrivacy\">spotify.com → Account → Privacy</a>.",
     "At the bottom, under “Download your data”, tick <b>Account data</b> and click “Request data”.",
@@ -387,6 +488,9 @@ const S = {
   src: { musicFolder: "", clouds: 0 }, coll: null, cstep: "idle", cprog: null, cerror: "",
   loc: "all", cview: "tracks", group: null, q: "", picked: new Set(), open: null, csub: "", pl: -1, importing: false,
   sort: { coll: null, albums: null, artists: null, pl: null }, pq: "", ploc: "all", menu: -1, modal: null, toast: null,
+  version: "", pg: null, pgHelp: false, pgMsg: "", pgErr: "", // plugins: the list (PluginsView), the help page, a message
+  fi: null, fiText: "", // a playlist from a file or a list: request, preview, result; the pasted text
+  chk: null, chkNo: false, chkQ: "", chkDone: 0, // uncertain matches: the song shown, "not it" open, search, answered now
   cols: { id: "", name: "", storages: [] }, usage: {}, add: "", edit: "", upTo: "", copiesOnly: false, rk: {}, ydReady: [],
   ro: false, cloudError: "", checking: false,
   step: "empty", // empty, resume, scanning, ready, uploading
@@ -436,7 +540,8 @@ function side() {
     ${item("upload", T.upload, badge)}
     ${item("cloud", T.cloud, `<span class="dot ${connected() ? "" : "off"}"></span>`)}
     ${item("phone", T.phone)}
-    <div class="foot">v0.5.0</div>`;
+    ${item("plugins", T.pgTitle)}
+    <div class="foot">v${esc(S.version)}</div>`;
 }
 
 // ---------- Storages ----------
@@ -541,11 +646,25 @@ function viewCloud() {
 const statusText = { new: T.stNew, chg: T.stChg, ok: T.stOk };
 const LIMIT = 400;
 
+// The files grouped by their folder (album), like in the cloud; the common top folder is left out.
 function fileList() {
-  const items = S.plan.items.filter((it) => S.filter === "all" || it.status === S.filter);
-  const rows = items.slice(0, LIMIT).map((it) =>
-    `<div class="frow"><span class="k" title="${esc(it.key)}">${esc(it.key)}</span><span class="sz">${size(it.size)}</span><span class="st ${it.status}">${statusText[it.status]}</span></div>`).join("");
-  return `<div class="files">${rows}${items.length > LIMIT ? `<div class="frow"><span class="k muted">${T.more(count(items.length - LIMIT))}</span></div>` : ""}</div>`;
+  const dirOf = (k) => k.slice(0, Math.max(0, k.lastIndexOf("/")));
+  const items = S.plan.items.filter((it) => S.filter === "all" || it.status === S.filter)
+    .sort((x, y) => collator.compare(dirOf(x.key), dirOf(y.key)) || collator.compare(x.key, y.key)); // a folder's files together
+  const keys = S.plan.items.map((it) => it.key);
+  const top = keys.length && keys.every((k) => k.indexOf("/") > 0 && k.slice(0, k.indexOf("/")) === keys[0].slice(0, keys[0].indexOf("/"))) ? keys[0].indexOf("/") + 1 : 0;
+  let dir = null, rows = "";
+  for (const it of items.slice(0, LIMIT)) {
+    const k = it.key.slice(top), cut = k.lastIndexOf("/");
+    const d = cut > 0 ? k.slice(0, cut) : "";
+    if (d !== dir) {
+      dir = d;
+      if (d) rows += `<div class="frow dir"><span>📁</span><span class="k" title="${esc(d)}">${esc(d)}</span><span></span><span></span></div>`;
+    }
+    const name = k.slice(cut + 1);
+    rows += `<div class="frow"><span></span><span class="k" title="${esc(it.key)}">${esc(name)}</span><span class="sz">${size(it.size)}</span><span class="st ${it.status}">${statusText[it.status]}</span></div>`;
+  }
+  return `<div class="files">${rows}${items.length > LIMIT ? `<div class="frow"><span></span><span class="k muted">${T.more(count(items.length - LIMIT))}</span></div>` : ""}</div>`;
 }
 
 function filters() {
@@ -553,18 +672,16 @@ function filters() {
     `<button class="chip" data-filter="${k}" aria-pressed="${S.filter === k}">${t}</button>`).join("")}</div>`;
 }
 
-function where() {
-  return `<div class="kv where"><span>${T.upTo}</span><span class="mono">${esc(stName(S.upTo))}</span><span>${T.folder}</span><span class="mono">${esc(S.plan.root)}</span>
-    ${S.plan.example ? `<span>${T.asKey}</span><span class="mono">${esc(S.plan.example)}</span>` : ""}</div>`;
-}
-
-// The storage chips: where the next upload goes, with its free space.
-function targets(enabled) {
-  if (S.cols.storages.length < 2) return "";
-  return `<div class="row" style="margin-bottom:14px;gap:8px"><span class="muted">${T.upTo}:</span>${S.cols.storages.map((x) => {
+// Where the files go: the storages to choose from (only before the upload starts), the folder and
+// how a file is named in the cloud.
+function where(choose) {
+  const one = S.cols.storages.length < 2;
+  const to = one ? `<span class="mono">${esc(stName(S.upTo))}</span>` : `<span class="row" style="gap:6px">${S.cols.storages.map((x) => {
     const f = freeOf(x.id);
-    return `<button class="chip" data-upto="${x.id}" aria-pressed="${S.upTo === x.id}" ${enabled ? "" : "disabled"}>${x.main ? "★ " : ""}${esc(x.name || kindName(x.kind))}${f != null ? `<span class="n">${T.stFree(size(f))}</span>` : ""}</button>`;
-  }).join("")}</div>`;
+    return `<button class="chip" data-upto="${x.id}" aria-pressed="${S.upTo === x.id}" ${choose ? "" : "disabled"}>${x.main ? "★ " : ""}${esc(x.name || kindName(x.kind))}${f != null ? `<span class="n">${T.stFree(size(f))}</span>` : ""}</button>`;
+  }).join("")}</span>`;
+  return `<div class="kv where" style="align-items:center"><span>${T.upTo}</span>${to}<span>${T.folder}</span><span class="mono">${esc(S.plan.root)}</span>
+    ${S.plan.example ? `<span>${T.asKey}</span><span class="mono">${esc(stName(S.upTo))}: ${esc(S.plan.example)}</span>` : ""}</div>`;
 }
 
 function viewUpload() {
@@ -578,7 +695,7 @@ function viewUpload() {
       <div class="row"><button class="btn" data-act="resumeOld">${T.resumeYes}</button><button class="btn ghost" data-act="discardOld">${T.resumeNo}</button></div></div>`;
   }
   if (S.step === "empty") {
-    return head + targets(true) + `<div class="drop" data-act="choose">${ICON_FOLDER}<b>${T.drop}</b><span>${T.or}</span>
+    return head + `<div class="drop" data-act="choose">${ICON_FOLDER}<b>${T.drop}</b><span>${T.or}</span>
       <button class="btn" type="button">${T.choose}</button><span class="hint">${T.dropHint}</span></div>
       ${S.scanError ? `<div class="error">${esc(S.scanError)}</div>` : ""}`;
   }
@@ -593,9 +710,9 @@ function viewUpload() {
       <div class="stat"><b>${count(p.items.length)}</b><span>${T.sAll} · ${size(p.allBytes)}</span></div></div>`;
     const free = freeOf(S.upTo);
     const noFit = free != null && p.upBytes > free ? `<div class="status err" style="margin:0 0 14px">${esc(T.upNoFit(stName(S.upTo), size(p.upBytes), size(free)))}</div>` : "";
-    return head + targets(true) + `<div class="card">${where()}${noFit}${stats}${filters()}${fileList()}
+    return head + `<div class="card">${where(true)}${noFit}${stats}${filters()}${fileList()}
       ${p.changed ? `<p class="note">${T.chgNote}</p>` : ""}
-      <div class="row" style="margin-top:16px">${p.upFiles ? `<button class="btn" data-act="start">${T.start(count(p.upFiles), size(p.upBytes))}</button>` : `<span class="muted">${T.nothing}</span>`}
+      <div class="row" style="margin-top:16px">${p.upFiles ? `<button class="btn" data-act="start">${T.start(count(p.upFiles), size(p.upBytes))} → ${esc(stName(S.upTo))}</button>` : `<span class="muted">${T.nothing}</span>`}
         <button class="btn ghost" data-act="other">${T.other}</button></div></div>`;
   }
   // uploading
@@ -608,7 +725,7 @@ function viewUpload() {
       : failed.length ? "" : `<div class="status">✓ ${T.done}</div><p class="hint">${T.doneSub}</p>`;
     if (failed.length) {
       body += `<div class="status err">${T.failedN(failed.length)}</div>
-        <div class="files">${failed.map((f) => `<div class="frow"><span class="k" title="${esc(f.key)}">${esc(f.key)}</span><span class="st err" style="grid-column:span 2" title="${esc(f.error)}">${esc(f.error)}</span></div>`).join("")}</div>
+        <div class="files">${failed.map((f) => `<div class="frow"><span></span><span class="k" title="${esc(f.key)}">${esc(f.key)}</span><span class="st err" style="grid-column:span 2" title="${esc(f.error)}">${esc(f.error)}</span></div>`).join("")}</div>
         <div class="row" style="margin-top:14px"><button class="btn" data-act="retry">${T.retry}</button><button class="btn ghost" data-act="other">${T.other}</button></div>`;
     } else {
       body += `<div class="row" style="margin-top:14px"><button class="btn ghost" data-act="other">${T.other}</button></div>`;
@@ -627,7 +744,7 @@ function viewUpload() {
       <div class="row" style="margin-top:16px"><button class="btn ghost" data-act="${paused ? "resume" : "pause"}">${paused ? T.resume : T.pause}</button>
         <button class="btn ghost" data-act="stop">${T.stop}</button></div>`;
   }
-  return head + `<div class="card">${body}</div><div class="card">${where()}</div>`;
+  return head + `<div class="card">${body}</div><div class="card">${where(false)}</div>`;
 }
 
 // ---------- Collection ----------
@@ -760,7 +877,8 @@ function detail(t) {
     <span class="k">${T.dCloud}</span><span class="mono">${t.cloud ? [t.cloud, ...(t.copies || [])].map((x) => `${S.cols.storages.length > 1 ? esc(stName(x.store)) + ": " : ""}${esc(x.key)}`).join("<br>") : T.no}</span>
     ${t.copies && t.copies.length ? `<span></span><span style="color:var(--glow)">⚠ ${esc(T.copyHint)}</span>` : ""}
     ${t.playlists ? `<span class="k">${T.dPl}</span><span>${t.playlists.map((i) => esc(plName(S.coll.playlists[i]))).join(" · ")}</span>` : ""}
-    ${t.unsure ? `<span class="k">≈ ${T.inPl}</span><span>${esc(t.wanted)}<br><span class="hint">${T.unsure}</span></span>` : ""}</div>`;
+    ${t.unsure ? `<span class="k">≈ ${T.inPl}</span><span>${esc(t.wanted)}<br><span class="hint">${T.unsure}</span>
+      ${S.coll.unsure.some((u) => u.trackId === t.id) ? `<br><button class="btn small" data-act="chkTrack" data-id="${esc(t.id)}" style="margin-top:6px">${T.chkOpen}</button>` : ""}</span>` : ""}</div>`;
 }
 
 // A checkbox that ticks every track in ids: checked when all are picked, a dash when some are.
@@ -803,8 +921,14 @@ function groupRows(rows) {
 
 // ---------- Playlists ----------
 const plName = (p) => (p.kind === "liked" ? T.liked : p.name);
-const SOURCE = { spotify: "Spotify", melobox: "Melobox" };
-const srcName = (p) => SOURCE[p.source] || esc(p.source);
+const SOURCE = { spotify: "Spotify", melobox: "Melobox", m3u: "M3U", csv: "CSV", text: T.srcList };
+// A plugin's playlists have the source "plugin:<id>": shown by the plugin's name while it is there.
+const srcName = (p) => {
+  if (SOURCE[p.source]) return SOURCE[p.source];
+  const id = p.source.startsWith("plugin:") ? p.source.slice(7) : "";
+  const x = id && S.pg && S.pg.plugins.find((q) => q.id === id);
+  return id ? `🧩 ${esc(x ? x.name : id)}` : esc(p.source);
+};
 const dateOf = (iso) => iso ? new Date(iso).toLocaleDateString(ru ? "ru-RU" : "en-US", { day: "numeric", month: "long", year: "numeric" }) : "";
 const hours = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? T.hm(Math.floor(m / 60), m % 60) : T.mOnly(m); };
 
@@ -837,6 +961,8 @@ function viewPlaylists() {
   if (!c) return head + `<div class="card"><p style="margin:0 0 14px">${T.needColl}</p><button class="btn" data-go="collection">${T.openColl}</button></div>`;
   if (S.csub === "add") return head + addPlaylists();
   if (S.csub === "spotify") return head + spotifyImport();
+  if (S.csub === "check") return viewCheck(c);
+  if (S.csub === "file") return head + fileImport(c);
   if (S.pl >= 0 && c.playlists[S.pl]) return playlistPage(c, S.pl);
 
   const add = `<div class="row" style="margin-bottom:16px"><button class="btn" data-act="addPl">${T.addPl}</button>
@@ -847,10 +973,10 @@ function viewPlaylists() {
     const parts = [k.phone && `<span class="st2 c-cloud">${T.nPhone(count(k.phone))}</span>`,
       k.pc && `<span class="st2 c-pc">${T.nPc(count(k.pc))}</span>`,
       k.none && `<span class="st2 c-none">${T.nNone(count(k.none))}</span>`].filter(Boolean).join("");
-    return `<div class="plcard" data-plopen="${i}"><span class="plname">${p.source === "melobox" ? "♫" : "🎧"} ${esc(plName(p))}</span>
+    return `<div class="plcard" data-plopen="${i}"><span class="plname">${p.source === "melobox" ? "♫" : p.source === "spotify" ? "🎧" : p.source.startsWith("plugin:") ? "🧩" : "📄"} ${esc(plName(p))}</span>
       ${menuButton(i)}<span class="muted plmeta">${plMeta(p, k)}</span><span class="plparts">${parts}</span></div>`;
   }).join("");
-  return head + toast() + add + `<div class="plcards">${cards}</div>` + savedNote(c);
+  return head + toast() + add + checkStrip(c) + `<div class="plcards">${cards}</div>` + savedNote(c);
 }
 
 // The "⋯" menu of a playlist: on its card and in its page header.
@@ -863,6 +989,7 @@ function menuButton(i) {
     p.source === "melobox" && `<button data-act="mRename">${T.mRename}</button>`,
     p.source === "spotify" && `<button data-act="mReimport">${T.mReimport}</button>`,
     `<button data-act="mExport">${T.mExport}</button>`,
+    `<button data-act="mExportCsv">${T.mExportCsv}</button>`,
     `<button data-act="mRemove" class="danger">${T.mRemove}</button>`,
   ].filter(Boolean).join("");
   return `<span class="menuwrap"><button class="dots" data-menu="${i}" aria-label="${T.mMore}" aria-expanded="${open}">⋯</button>
@@ -892,7 +1019,8 @@ function playlistPage(c, i) {
     ${connected() ? `<button class="btn small" data-act="plUp">${T.plUpAll(count(k.pc))}</button>` : ""}</p>`);
   if (k.none) lines.push(`<p class="row spread"><span class="st2 c-none" style="display:inline-flex">${T.plNone(k.none)}</span>
     ${S.ploc !== "none" ? `<button class="btn ghost small" data-ploc="none">${T.showMissing}</button>` : ""}</p>`);
-  if (k.unsure) lines.push(`<p class="hint">≈ ${T.plUnsure(count(k.unsure))}</p>`);
+  if (k.unsure) lines.push(`<p class="row spread"><span class="hint">≈ ${T.plUnsure(count(k.unsure))}</span>
+    ${c.unsure.length ? `<button class="btn ghost small" data-act="chkGo">${T.chkGo}</button>` : ""}</p>`);
 
   const q = S.pq.trim().toLowerCase();
   const rows = sortBy(k.tracks.filter((t) => (S.ploc === "all" || PL_STATES[S.ploc](t)) && match(t, q)), S.sort.pl, TRACK_SORT);
@@ -914,12 +1042,344 @@ function playlistPage(c, i) {
     <div class="card plsum">${lines.join("")}</div>${tools}${list}${savedNote(c)}`;
 }
 
+// ---------- Uncertain matches: one song at a time ----------
+function checkStrip(c) {
+  return c.unsure.length ? `<div class="chkstrip"><span>${T.chkStrip(count(c.unsure.length))}</span><button class="btn small" data-act="chkGo">${T.chkGo}</button></div>` : "";
+}
+
+const mmss = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const fileKeyOf = (t) => (t.cloud && t.cloud.key) || (t.pc && t.pc.key) || "";
+const wordsOf = (s) => (s || "").toLowerCase().split(/[\s()[\],.\-–—:;!?"']+/).filter(Boolean);
+// The words of b that a doesn't have are marked.
+function markNew(a, b) {
+  const have = new Set(wordsOf(a));
+  return (b || "").split(/(\s+)/).map((w) => (w.trim() && wordsOf(w).some((x) => !have.has(x)) ? `<mark>${esc(w)}</mark>` : esc(w))).join("");
+}
+
+// What a track is to a person choosing it: where it is, its format and path.
+function fileFacts(t) {
+  const where = [t.cloud && `☁ ${esc(S.cols.storages.length > 1 ? stName(t.cloud.store) : T.inCloud.split(":")[0])}`, t.pc && "💻"].filter(Boolean).join(" · ");
+  return `<span class="muted">${where}${t.format ? ` · ${esc(t.format.toUpperCase())}` : ""}</span><span class="mono">${esc(fileKeyOf(t))}</span>`;
+}
+
+function viewCheck(c) {
+  const head = `<div class="crumb">${back(T.allPl)}</div><h1>${T.chkTitle}</h1><p class="lead">${T.chkLead}</p>`;
+  const byId = new Map(c.tracks.map((t) => [t.id, t]));
+  const byKey = new Map(c.tracks.flatMap((t) => [t.cloud && [t.cloud.key, t], t.pc && [t.pc.key, t]].filter(Boolean)));
+  const done = c.choices.length ? `<div class="chkdone"><h3>${T.chkDone}: ${count(c.choices.length)}</h3>${c.choices.slice().reverse().map((x) => {
+    const t = x.file && byKey.get(x.file);
+    const to = !x.file ? T.chkToNone : t ? `${esc(t.title)}${t.album ? ` · ${esc(t.album)}` : ""}` : `${T.chkToFile} ${esc(x.file)}`;
+    return `<div class="chkrow"><span class="${x.file ? "v-yes" : "v-no"}">${x.file ? "✓" : "✕"}</span>
+      <span class="el">${esc(x.artist)} — ${esc(x.title)} <span class="muted">→ ${to}</span></span><a href="#" data-act="chkUndo" data-song="${esc(x.song)}">${T.chkUndo}</a></div>`;
+  }).join("")}</div>` : "";
+  if (!c.unsure.length) return head + `<div class="card"><h2>✓ ${T.chkFin}</h2><p class="hint">${T.chkFinSub}</p>${done}</div>`;
+
+  let at = c.unsure.findIndex((u) => u.song === S.chk);
+  if (at < 0) at = 0;
+  const u = c.unsure[at];
+  S.chk = u.song;
+  const t = byId.get(u.trackId) || {};
+  const total = c.unsure.length + S.chkDone;
+  const pos = S.chkDone + 1;
+  const dd = u.durationMs && t.durationMs ? Math.round((t.durationMs - u.durationMs) / 1000) : null;
+  const len = dd === null ? "" : ` · ${Math.abs(dd) <= 2 ? `<span class="same">${T.chkSameLen}</span>` : `<span class="off">${T.chkLen(dd)}</span>`}`;
+  const album = t.album && u.album && t.album.toLowerCase() !== u.album.toLowerCase() ? `<mark>${esc(t.album)}</mark>` : esc(t.album || "");
+  // Others of the same album, unsure the same way: one answer for all.
+  const same = t.album ? c.unsure.filter((x) => { const y = byId.get(x.trackId); return y && y.album === t.album && (y.albumArtist || y.artist) === (t.albumArtist || t.artist); }) : [];
+  const bulk = same.length > 1 && !S.chkNo ? `<div class="chkbulk"><span>${T.chkBulk(same.length - 1, esc(t.album))}</span><button class="btn small" data-act="chkBulk">${T.chkBulkYes(same.length)}</button></div>` : "";
+  const q = S.chkQ.trim().toLowerCase();
+  const found = q ? c.tracks.filter((x) => x.state !== "none" && x.id !== u.trackId && match(x, q)).slice(0, 8) : [];
+  const opt = (x) => `<div class="chkopt"><span><b>${esc(x.title)}</b> · <span class="muted">${esc(x.artist || "")}${x.album ? ` · ${esc(x.album)}` : ""}${x.durationMs ? ` · ${mmss(x.durationMs)}` : ""}</span><br>${fileFacts(x)}</span>
+    <button class="btn small" data-act="chkTake" data-id="${esc(x.id)}">${T.chkTake}</button></div>`;
+  const others = u.others.map((id) => byId.get(id)).filter(Boolean);
+  const alt = S.chkNo ? `<div class="chkalt"><h3>${T.chkAlt}</h3><p class="hint" style="margin:0 0 6px">${others.length ? T.chkAltLead : T.chkAltNone}</p>
+    ${others.map(opt).join("")}
+    <input type="search" id="chkq" placeholder="${esc(T.chkFind)}" value="${esc(S.chkQ)}">
+    ${found.map(opt).join("")}
+    <div class="chkbtns"><button class="btn ghost small" data-act="chkNoFile">${T.chkNoFile}</button><button class="btn ghost small" data-act="chkCancel">${T.chkCancel}</button></div></div>` : "";
+  return head + `<div class="card">
+    <div class="chktop"><b>≈ ${T.chkOf(pos, total)}</b><div class="bar"><i style="width:${(pos - 1) / total * 100}%"></i></div></div>
+    <div class="chkcmp">
+      <div><span class="k">🎧 ${T.chkInPl}</span><span class="t">${esc(u.title)}</span><span>${esc(u.artist)}</span>
+        <span class="muted">${esc(u.album || "")}${u.durationMs ? ` · ${mmss(u.durationMs)}` : ""}</span>
+        <span class="muted" style="margin-top:6px">${T.chkLists}: ${u.playlists.map((i) => esc(plName(c.playlists[i]))).join(", ")}</span></div>
+      <div><span class="k">♪ ${T.chkInColl}</span><span class="t">${markNew(u.title, t.title)}</span><span>${esc(t.artist || "")}</span>
+        <span class="muted">${album}${t.durationMs ? ` · ${mmss(t.durationMs)}` : ""}${len}</span>${fileFacts(t)}</div>
+    </div>
+    <p class="chkwhy">${T.chkWhy}</p>
+    ${S.chkNo ? "" : `<div class="chkbtns"><button class="btn" data-act="chkYes">${T.chkYes}<kbd>Y</kbd></button><button class="btn ghost" data-act="chkNo">${T.chkNo}<kbd>N</kbd></button>
+      <span style="flex:1"></span>${c.unsure.length > 1 ? `<button class="btn ghost small" data-act="chkSkip">${T.chkSkip}<kbd>→</kbd></button>` : ""}</div>
+      <p class="chkhint">${T.chkHint}</p>${bulk}`}
+    ${alt}${done}</div>`;
+}
+
+// Sends answers; the song just answered leaves the list and the next one shows.
+async function answer(list) {
+  try {
+    S.coll = normColl(await Decide(list));
+    S.chkDone += list.length;
+  } catch (err) { say(esc(String(err))); }
+  S.chkNo = false; S.chkQ = ""; S.chk = null;
+  render();
+}
+const unsureNow = () => S.coll.unsure.find((u) => u.song === S.chk) || S.coll.unsure[0];
+const choiceOf = (u, file) => ({ song: u.song, artist: u.artist, title: u.title, file });
+
 function addPlaylists() {
   return `<div class="crumb">${back(T.allPl)}</div><div class="card"><h2>${T.addPlTitle}</h2><p class="hint" style="margin:-4px 0 14px">${T.addPlLead}</p>
-    <div class="tiles"><button class="tile" data-act="spotify"><b>🎧 ${T.srcSpotify}</b><span>${T.srcSpotifySub}</span></button>
+    <div class="tiles">${pgOn("spotify") ? `<button class="tile" data-act="spotify"><b>🎧 ${T.srcSpotify}</b><span>${T.srcSpotifySub}</span></button>` : ""}
       <button class="tile" data-act="fromColl"><b>♫ ${T.srcColl}</b><span>${T.srcCollSub}</span></button>
-      <button class="tile" disabled><b>📄 ${T.srcFile}</b><span>${T.srcFileSub}</span></button></div>
-    <p class="hint" style="margin:12px 0 0">🧩 ${T.srcMore}: ${T.srcMoreSub}</p></div>`;
+      ${pgOn("file") ? `<button class="tile" data-act="fileImp"><b>📄 ${T.srcFile}</b><span>${T.srcFileSub}</span></button>` : ""}
+      ${usablePlugins().map((p) => `<button class="tile" data-plrun="${esc(p.id)}"><b>${p.iconPng ? `<img src="${p.iconPng}" alt="" style="width:18px;height:18px;vertical-align:-3px">` : esc(p.icon)} ${esc(p.name)}</b><span>${esc(p.description)}</span></button>`).join("")}</div>
+    <p class="hint" style="margin:12px 0 0">🧩 ${T.srcPluginsSub}: <a href="#" data-go="plugins">${T.srcPluginsLink}</a></p></div>`;
+}
+
+// ---------- Plugins ----------
+const lang = ru ? "ru" : "en";
+const pgOn = (id) => !S.pg || !S.pg.off.includes(id);
+// The plugins that can run now: installed (or the user's own in developer mode), on, not broken.
+const usablePlugins = () => (S.pg ? S.pg.plugins.filter((p) => !p.error && pgOn(p.id)) : []);
+
+async function loadPlugins() {
+  try {
+    const v = await Plugins(lang);
+    v.plugins = v.plugins || []; v.off = v.off || []; v.log = v.log || [];
+    S.pg = v;
+  } catch (err) {
+    S.pg = { plugins: [], off: [], log: [], dev: false, root: "" };
+    S.pgErr = String(err);
+  }
+}
+
+const list = (l) => l.join(", ");
+const exts = (p) => p.files.map((e) => "." + e).join(" ");
+
+// Short labels of what a plugin may do (the list), and the full sentences (the install question).
+function pgChips(p) {
+  const c = [];
+  if (p.input.includes("file")) c.push(T.cFile(p.files.join(" ")));
+  if (p.input.includes("text")) c.push(T.cText);
+  if (p.input.includes("url")) c.push(T.cUrl(list(p.urls)));
+  p.net.forEach((h) => c.push(T.cNet(h)));
+  if (p.collection) c.push(T.cColl);
+  if (!p.net.length) c.push(T.cNothing);
+  return c;
+}
+function pgPerms(p) {
+  const c = [];
+  if (p.input.includes("file")) c.push(T.pFile(exts(p)));
+  if (p.input.includes("text")) c.push(T.pText);
+  if (p.input.includes("url")) c.push(T.pUrl(list(p.urls)));
+  if (p.net.length) c.push(T.pNet(list(p.net)));
+  else c.push(T.pNoNet);
+  if (p.collection) c.push(T.pColl);
+  return c;
+}
+const pgIcon = (p) => p.iconPng ? `<img src="${p.iconPng}" alt="">` : esc(p.icon);
+
+function viewPlugins() {
+  if (S.pgHelp) return pluginHelp();
+  const g = S.pg || { plugins: [], off: [], log: [], dev: false };
+  const sw = (id, label) => `<button class="switch" role="switch" aria-label="${esc(label)}" aria-checked="${pgOn(id)}" data-pgon="${esc(id)}"></button>`;
+  const built = [["spotify", "🎧", "Spotify", T.pgSpotify, [T.cFile("zip")]], ["file", "📄", "M3U · CSV · " + T.srcList, T.pgFile, [T.cFile("m3u m3u8 csv txt"), T.cText]]]
+    .map(([id, ic, name, d, chips]) => `<div class="plug ${pgOn(id) ? "" : "off"}"><div class="ic">${ic}</div>
+      <div><b>${esc(name)}</b> <span class="tag">${T.pgBuiltIn}</span><div class="hint">${d}</div><div class="perm">${chips.map((x) => `<span>${esc(x)}</span>`).join("")}</div></div>
+      <div class="row" style="flex-wrap:nowrap">${sw(id, name)}</div></div>`).join("");
+  const rows = g.plugins.map((p) => `<div class="plug ${pgOn(p.id) && !p.error ? "" : "off"}"><div class="ic">${pgIcon(p)}</div>
+      <div><b>${esc(p.name)}</b>${p.version ? ` <span class="tag">${esc(p.version)}</span>` : ""}${p.yours ? ` <span class="tag">${T.pgYours}</span>` : ""}
+        <div class="hint">${p.kind ? `${T.pgKind[p.kind]} · ` : ""}${esc(p.description || "")}${p.author ? ` · ${T.pgAuthor}: ${esc(p.author)}` : ""}${p.homepage ? ` · <a href="#" data-url="${esc(p.homepage)}">${T.pgSite}</a>` : ""}</div>
+        ${p.error ? `<div class="perr">${esc(p.error)}</div>` : `<div class="perm">${pgChips(p).map((x) => `<span>${esc(x)}</span>`).join("")}</div>`}
+        ${p.yours ? `<div class="hint mono" style="font-size:11px;margin-top:4px;user-select:text">${esc(p.dir)}</div>` : ""}</div>
+      <div class="row" style="flex-wrap:nowrap"><button class="btn ghost small" data-pgrm="${esc(p.id)}">${T.pgRemove}</button>${p.error ? "" : sw(p.id, p.name)}</div></div>`).join("");
+  const log = g.log.length ? g.log.map((l) => `<span class="${l.error ? "e" : ""}">[${l.time}] ${esc(l.plugin)}: ${esc(l.text)}</span>`).join("\n") : `<span class="muted">${T.pgLogEmpty}</span>`;
+  return `<h1>${T.pgTitle}</h1><p class="lead">${T.pgLead}</p>
+    <div class="row" style="margin:-8px 0 18px"><button class="btn" data-act="pgHelp">📖 ${T.pgHow}</button><button class="btn ghost" data-act="pgFolder">${T.pgFolder}</button></div>
+    ${S.pgMsg ? `<div class="toast">${esc(S.pgMsg)}</div>` : ""}${S.pgErr ? `<div class="error" style="margin-bottom:14px">${esc(S.pgErr)}</div>` : ""}
+    <div class="drop" data-act="pgChoose" style="padding:22px;margin-bottom:18px">${ICON_FOLDER}<b>${T.pgDrop}</b><span class="hint">${T.pgDropSub}</span></div>
+    <div class="card"><h2>${T.pgInstalled}</h2>${built}${rows || `<p class="hint" style="margin:14px 0 0">${T.pgNone}</p>`}</div>
+    <div class="card"><label class="check" style="margin:0"><input type="checkbox" ${g.dev ? "checked" : ""} data-pgdev><span>${T.pgDev}<small>${T.pgDevSub}</small></span></label>
+      ${g.dev ? `<h2 style="margin:16px 0 4px;font-size:15px">${T.pgLog}</h2><pre class="code plog" id="plog">${log}</pre><button class="btn ghost small" data-act="pgReload">${T.pgReload}</button>` : ""}</div>`;
+}
+
+const GUIDE = "https://github.com/cepheil/melobox/tree/main/desktop/plugins";
+function pluginHelp() {
+  const back = `<p><a href="#" data-act="pgHelp">← ${T.pgTitle}</a></p>`;
+  const code = `{
+  "id": "my-list",
+  "api": 1,
+  "kind": "importer",
+  "version": "0.1.0",
+  "name": { "en": "My list", "ru": "Мой список" },
+  "description": { "en": "Lines “Artist — Title”.", "ru": "Строки «Исполнитель — Название»." },
+  "input": ["file", "text"],
+  "files": ["txt"],
+  "permissions": {}
+}`;
+  const js = `exports.importFrom = async function (input, mb) {
+  const tracks = [], skipped = [];
+  for (const line of mb.text.lines(await input.text())) {
+    const song = mb.text.artistTitle(line);
+    if (song) tracks.push(song); else skipped.push(line);
+  }
+  mb.log(\`\${tracks.length} songs\`);
+  return { playlists: [{ name: input.name || "My list", tracks }], skipped };
+};`;
+  const cli = `melobox.exe plugin check my-list
+melobox.exe plugin run my-list --file songs.txt
+melobox.exe plugin pack my-list`;
+  return ru ? `${back}<h1>Как работают плагины</h1>
+<p class="lead">Плагин — маленькая программа на JavaScript, которую Melobox запускает у себя внутри, в песочнице. Он получает только то, что вы ему дали (файл, текст, ссылку), и сайты из своего списка, и только возвращает плейлисты — дальше всё как при обычном импорте: совпадения, «под вопросом», телефон.</p>
+<div class="card"><h2>Установить готовый плагин</h2><ol class="steps">
+<li>Скачайте файл <span class="mono">.melobox-plugin</span>.</li>
+<li>Перетащите его в окно Melobox или нажмите «Перетащите файл .melobox-plugin» на этом экране и выберите его.</li>
+<li>Посмотрите, что он сможет делать, и нажмите «Установить».</li>
+<li>Запуск: «Плейлисты» → «+ Добавить плейлисты» → плитка плагина.</li></ol>
+<p class="hint">Выключить — переключатель, удалить — «Удалить». Ключи облака и входы в аккаунты плагинам недоступны никогда.</p></div>
+<div class="card help"><h2 style="margin-top:0">Написать свой</h2>
+<p>Создайте папку в папке плагинов (кнопка «Открыть папку плагинов») — её имя равно <span class="mono">id</span> — и включите «Режим разработчика». Или перетащите свою папку в окно на этом экране.</p>
+<p><b>plugin.json</b></p><pre class="code">${esc(code)}</pre><p><b>main.js</b></p><pre class="code">${esc(js)}</pre>
+<p>Проверка и запуск из командной строки (печатает JSON — удобно для скриптов и ИИ-агентов):</p><pre class="code">${esc(cli)}</pre>
+<p>Полное описание API 1 — объект <span class="mono">mb</span>, запросы в сеть, лимиты, примеры — и короткая инструкция для ИИ-агентов (<span class="mono">AGENTS.md</span>): <a href="#" data-url="${GUIDE}">${GUIDE.replace("https://", "")}</a>. Дайте агенту эту ссылку и опишите, откуда брать плейлисты.</p></div>`
+  : `${back}<h1>How plugins work</h1>
+<p class="lead">A plugin is a small JavaScript program that Melobox runs inside itself, in a sandbox. It gets only what you give it (a file, text, a link) and the sites on its list, and it only returns playlists — the rest is like any import: matching, uncertain songs, the phone.</p>
+<div class="card"><h2>Install a plugin</h2><ol class="steps">
+<li>Download a <span class="mono">.melobox-plugin</span> file.</li>
+<li>Drop it onto the Melobox window, or click “Drop a .melobox-plugin file” on this screen and choose it.</li>
+<li>Check what it will be able to do and click Install.</li>
+<li>Run it: Playlists → + Add playlists → the plugin's tile.</li></ol>
+<p class="hint">Turn it off with the switch, remove it with Remove. Cloud keys and account sign-ins are never available to plugins.</p></div>
+<div class="card help"><h2 style="margin-top:0">Write your own</h2>
+<p>Create a folder in the plugins folder (the “Open the plugins folder” button) named as the <span class="mono">id</span>, and turn on Developer mode. Or drop your folder onto the window on this screen.</p>
+<p><b>plugin.json</b></p><pre class="code">${esc(code)}</pre><p><b>main.js</b></p><pre class="code">${esc(js)}</pre>
+<p>Check and run from the command line (prints JSON, handy for scripts and AI agents):</p><pre class="code">${esc(cli)}</pre>
+<p>The full API 1 — the <span class="mono">mb</span> object, network requests, limits, examples — and a short brief for AI agents (<span class="mono">AGENTS.md</span>): <a href="#" data-url="${GUIDE}">${GUIDE.replace("https://", "")}</a>. Give an agent this link and say where the playlists come from.</p></div>`;
+}
+
+// A package dropped or chosen: ask before installing.
+async function openPackage(path) {
+  S.screen = "plugins"; S.pgHelp = false; S.pgMsg = ""; S.pgErr = "";
+  try {
+    const info = await InspectPlugin(path, lang);
+    S.modal = { kind: "plugin", path, info, error: "" };
+  } catch (err) { S.pgErr = String(err); }
+  render();
+}
+
+function pluginModal(m) {
+  const p = m.info;
+  return `<div class="modal" data-act="mClose"><div class="card"><h2>${T.pgAskTitle}</h2>
+    <p style="margin:0 0 4px"><b>${pgIcon(p)} ${esc(p.name)}</b> <span class="tag">${esc(p.version)}</span></p>
+    <p class="hint" style="margin:0 0 10px">${esc(p.description)}${p.author ? ` · ${esc(p.author)}` : ""}</p>
+    ${p.installed ? `<p class="hint" style="margin:0 0 10px">${T.pgAskUpd(esc(p.installed), esc(p.version))}</p>` : ""}
+    <p class="hint" style="margin:0 0 6px">${T.pgAskLead}</p>
+    <ul class="steps" style="margin-bottom:12px">${pgPerms(p).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="note" style="margin-bottom:16px">${T.pgAskNote}</p>${m.error ? `<div class="error">${esc(m.error)}</div>` : ""}
+    <div class="row"><button class="btn" data-act="pgInstall">${T.pgInstall}</button><button class="btn ghost" data-act="mClose">${T.cancel}</button></div></div></div>`;
+}
+
+// The start of a plugin run: what the user gives it (an importer) or one button (a generator).
+function pluginStart(f) {
+  const p = f.plugin;
+  const err = f.error ? `<div class="error" style="margin-top:12px">${esc(f.error)}</div>` : "";
+  const head = `<h2>${pgIcon(p)} ${esc(p.name)}</h2><p class="hint" style="margin:-4px 0 14px">${esc(p.description)}</p>`;
+  if (f.busy) {
+    const g = f.progress;
+    const pct = g && g.total ? Math.min(100, Math.floor((g.done / g.total) * 100)) : 0;
+    return `<div class="card">${head}<h2 style="font-size:15px">${T.plRunning}${g && g.total ? ` · ${count(g.done)} / ${count(g.total)}` : ""}</h2>
+      <div class="bar ${g && g.total ? "" : "indet"}"><i style="${g && g.total ? `width:${pct}%` : ""}"></i></div>
+      <div class="row" style="margin-top:14px"><button class="btn ghost" data-act="plStop">${T.plStop}</button></div></div>`;
+  }
+  if (p.kind === "generator") {
+    return `<div class="card">${head}<p class="hint">${T.plGenLead}</p><div class="row" style="margin-top:12px"><button class="btn" data-act="plGo" data-k="gen">${T.plGen}</button></div>${err}</div>`;
+  }
+  const ways = [];
+  if (p.input.includes("file")) ways.push(`<div class="drop" data-act="plChoose">${ICON_FOLDER}<b>${T.plFile(esc(exts(p)))}</b><button class="btn small" type="button">${T.fiChoose}</button></div>`);
+  if (p.input.includes("text")) ways.push(`<div class="fi-paste"><b>${p.input.includes("file") ? T.plPaste : T.plPasteOnly}</b><textarea id="fitext">${esc(S.fiText)}</textarea>
+    <button class="btn small" style="margin-top:8px" data-act="plGo" data-k="text">${T.fiPasteGo}</button></div>`);
+  const url = p.input.includes("url") ? `<div style="margin-top:14px"><b>${T.plUrl}</b> <span class="hint">${esc(list(p.urls))}</span>
+    <div class="fi-url" style="margin-top:6px"><input type="text" id="plurl" placeholder="https://${esc(p.urls[0] || "")}/…" value="${esc(f.url || "")}"><button class="btn small" data-act="plGo" data-k="url">${T.plUrlGo}</button></div></div>` : "";
+  return `<div class="card">${head}${ways.length ? `<div class="fi-ways" style="${ways.length === 1 ? "grid-template-columns:1fr" : ""}">${ways.join("")}</div>` : ""}${url}${err}</div>`;
+}
+
+function startPlugin(id) {
+  const p = usablePlugins().find((x) => x.id === id);
+  if (!p) return;
+  S.screen = "playlists"; S.csub = "file"; S.pl = -1;
+  S.fi = { req: {}, view: null, busy: false, error: "", name: "", done: null, plugin: p, url: "" };
+  render();
+}
+
+// ---------- A playlist from a file (M3U, CSV) or a pasted list ----------
+function fileImport(c) {
+  const f = S.fi;
+  const crumb = `<div class="crumb">${back(T.addPlTitle)}</div>`;
+  const err = f.error ? `<div class="error" style="margin-top:12px">${esc(f.error)}</div>` : "";
+  if (f.done) {
+    const open = f.done.added.length === 1 ? c.playlists.findIndex((p) => p.name === f.done.added[0]) : -1;
+    return crumb + `<div class="card">${f.done.added.length ? `<h2>${esc(T.fiAdded(f.done.added))}</h2>` : ""}
+      ${f.done.same.length ? `<p class="hint">${esc(T.fiSameDone(f.done.same))}</p>` : ""}
+      <div class="row" style="margin-top:14px">${open >= 0 ? `<button class="btn" data-plopen="${open}">${T.fiOpen}</button>` : ""}
+      ${c.unsure.length ? `<button class="btn ghost" data-act="chkGo">${T.fiCheck}</button>` : ""}${f.plugin ? `<button class="btn ghost" data-plrun="${esc(f.plugin.id)}">${T.back}</button>` : `<button class="btn ghost" data-act="fileImp">${T.fiMore}</button>`}</div></div>`;
+  }
+  if (f.plugin && (!f.view || f.busy)) return crumb + pluginStart(f);
+  if (!f.view) {
+    return crumb + `<div class="card"><h2>${T.fiTitle}</h2><p class="hint" style="margin:-4px 0 14px">${T.fiLead}</p>
+      <div class="fi-ways">
+        <div class="drop" data-act="fiChoose">${ICON_FOLDER}<b>${T.fiDrop}</b><span class="hint">${T.fiDropSub}</span><button class="btn small" type="button">${T.fiChoose}</button></div>
+        <div class="fi-paste"><b>${T.fiPaste}</b><textarea id="fitext" placeholder="${esc(T.fiPastePh)}">${esc(S.fiText)}</textarea>
+          <p class="hint" style="margin:6px 0 8px">${T.fiPasteHint}</p><button class="btn small" data-act="fiPaste" ${f.busy ? "disabled" : ""}>${f.busy ? T.fiReading : T.fiPasteGo}</button></div>
+      </div>${err}
+      <div class="fi-where"><b>${T.fiWhereT}</b><ul>${T.fiWhere.map((x) => `<li>${x}</li>`).join("")}</ul></div></div>`;
+  }
+  const v = f.view, one = v.playlists.length === 1;
+  const kind = f.plugin ? `${pgIcon(f.plugin)} ${T.plFrom} «${esc(f.plugin.name)}»` : { m3u: "M3U", csv: "CSV", text: "" }[v.kind];
+  const fmt = [kind, v.file && esc(v.file), f.plugin ? T.plTracks(count(v.lines)) : T.fiLines(count(v.lines))].filter(Boolean).join(" · ") + (v.from ? ` · <span class="muted">${T.fiFrom} ${esc(v.from)}</span>` : v.kind === "text" ? ` · <span class="muted">${T.fiText}</span>` : "");
+  let how = "";
+  if (v.kind === "csv" && v.columns) {
+    const sel = (k, label) => `<label>${label}<select data-ficol="${k}"><option value="-1">${T.fiNone}</option>${v.header.map((h, i) => `<option value="${i}" ${v.columns[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></label>`;
+    how = `<span>${T.fiCols}</span><div class="fi-map">${sel("artist", T.fiArtist)}${sel("title", T.fiTitleCol)}${sel("album", T.fiAlbum)}${sel("duration", T.fiDur)}${sel("file", T.fiFile)}${sel("playlist", T.fiPl)}</div>`;
+  } else if (v.kind === "text") {
+    const tf = !!f.req.titleFirst;
+    how = `<span>${T.fiOrder}</span><span class="seg2"><button aria-pressed="${!tf}" data-act="fiOrder" data-tf="0">${T.fiAT}</button><button aria-pressed="${tf}" data-act="fiOrder" data-tf="1">${T.fiTA}</button></span>`;
+  }
+  const st = { ok: `<span class="ok">${T.fiOk}</span>`, unsure: `<span class="q">${T.fiQ}</span>`, none: `<span class="no">${T.fiNo}</span>` };
+  const p0 = v.playlists[0] || { rows: [], total: 0, found: 0, unsure: 0, none: 0, name: "" };
+  const total = (k) => v.playlists.reduce((n, p) => n + p[k], 0);
+  const name = one ? f.name : "";
+  const same = one && c.playlists.some((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+  const songs = total("total");
+  return crumb + `<div class="card"><h2>${f.plugin ? `${pgIcon(f.plugin)} ${esc(f.plugin.name)}` : T.fiTitle}</h2>
+    <div class="fi-kv">${one ? `<span>${T.fiName}</span><input type="text" id="finame" value="${esc(name)}">` : ""}
+      <span>${f.plugin ? T.plSrc : T.fiFmt}</span><span>${fmt}</span>${how}</div>
+    ${one ? "" : `<p class="hint" style="margin:0 0 6px">${f.plugin ? T.plMany(v.playlists.length) : T.fiMany(v.playlists.length)}</p><ul class="fi-pls">${v.playlists.map((p) => `<li><b>${esc(p.name)}</b> · ${T.songs(p.total)}</li>`).join("")}</ul>`}
+    ${p0.rows.length ? `<p class="hint" style="margin:0 0 6px">${T.fiFirst(count(p0.total))}</p>
+    <table class="fi-tbl"><tr><th>${T.fiArtist}</th><th>${T.fiTitleCol}</th><th>${T.fiAlbum}</th><th>${T.fiDur}</th><th>${T.fiState}</th></tr>
+      ${p0.rows.map((r) => `<tr><td>${esc(r.artist || "")}</td><td>${esc(r.title || "")}</td><td class="muted">${esc(r.album || "")}</td><td class="muted">${r.durationMs ? mmss(r.durationMs) : ""}</td><td>${st[r.state]}</td></tr>`).join("")}</table>` : ""}
+    <div class="fi-sum">${T.fiSum(count(total("found")), count(total("unsure")), count(total("none")))}</div>
+    ${v.skippedN ? `<div class="fi-bad">${T.fiSkipped(count(v.skippedN))}: ${v.skipped.map((x) => `<code>${esc(x)}</code>`).join(", ")}${v.skippedN > v.skipped.length ? " …" : ""}</div>` : ""}
+    ${same ? `<div class="fi-same">${esc(T.fiSame(name.trim()))}</div>` : ""}${err}
+    <div class="row" style="margin-top:16px"><button class="btn" data-act="fiAdd" ${songs && !f.busy && (!one || name.trim()) ? "" : "disabled"}>${esc(one ? T.fiAdd(name.trim()) : T.fiAddN(v.playlists.length))}</button>
+      ${f.plugin ? `<button class="btn ghost" data-plrun="${esc(f.plugin.id)}">${T.back}</button>` : `<button class="btn ghost" data-act="fileImp">${T.back}</button>`}</div></div>`;
+}
+
+const IMPORT_ERR = { "no songs": () => T.fiNoSongs, "not a playlist file": () => T.fiNotPl, "the file is too big": () => T.fiBig };
+const importErr = (err) => (IMPORT_ERR[String(err)] || (() => String(err)))();
+
+async function fiPreview() {
+  const f = S.fi;
+  f.busy = true; f.error = ""; f.progress = null; render();
+  try {
+    const v = f.plugin ? await RunPlugin({ ...f.req, id: f.plugin.id, lang }) : await PreviewImport(f.req);
+    v.playlists = v.playlists || []; v.skipped = v.skipped || []; v.header = v.header || [];
+    if (!v.playlists.some((p) => p.total)) { f.view = null; f.error = T.fiNoSongs; }
+    else {
+      if (!f.view || f.name === "" || f.req.path !== f.lastPath) f.name = v.playlists.length === 1 ? v.playlists[0].name : "";
+      f.view = v; f.lastPath = f.req.path;
+      if (v.kind === "csv" && v.columns) f.req.columns = { ...v.columns };
+    }
+  } catch (err) { f.view = null; f.error = importErr(err); }
+  f.busy = false;
+  render();
 }
 
 function spotifyImport() {
@@ -955,6 +1415,7 @@ function modal() {
       <div class="uptolist">${opts}</div>
       <div class="row" style="margin-top:14px"><button class="btn ghost" data-act="mClose">${T.cancel}</button></div></div></div>`;
   }
+  if (m.kind === "plugin") return pluginModal(m);
   if (m.kind === "confirm") {
     return `<div class="modal" data-act="mClose"><div class="card"><h2>${m.title}</h2><p class="hint" style="margin:-4px 0 14px">${m.note}</p>
       <div class="row"><button class="btn" data-act="mConfirm">${m.ok}</button><button class="btn ghost" data-act="mClose">${T.cancel}</button></div></div></div>`;
@@ -983,8 +1444,13 @@ function askName(title, value, ok, note, then) {
 function goBack() {
   if (S.modal) { S.modal = null; render(); return; }
   if (S.menu >= 0) { S.menu = -1; render(); return; }
+  if (S.screen === "plugins" && S.pgHelp) { S.pgHelp = false; render(); return; }
   if (S.screen === "playlists") {
     if (S.csub === "spotify") S.csub = "add";
+    else if (S.csub === "check" && S.chkNo) { S.chkNo = false; S.chkQ = ""; }
+    else if (S.csub === "file" && S.fi.busy) return;
+    else if (S.csub === "file" && (S.fi.view || S.fi.done)) { S.fi.view = null; S.fi.done = null; S.fi.error = ""; }
+    else if (S.csub === "file") S.csub = "add";
     else if (S.csub) S.csub = "";
     else if (S.pl >= 0) S.pl = -1;
     else return;
@@ -1022,7 +1488,7 @@ async function importSpotify(path) {
 }
 
 // Go may send null for an empty list; the screen expects arrays.
-const normColl = (c) => c && { ...c, tracks: c.tracks || [], playlists: c.playlists || [] };
+const normColl = (c) => c && { ...c, tracks: c.tracks || [], playlists: c.playlists || [], unsure: c.unsure || [], choices: c.choices || [] };
 
 async function buildCollection() {
   S.cstep = "building"; S.cprog = null; S.cerror = ""; S.open = null;
@@ -1116,7 +1582,7 @@ function render() {
   const old = document.querySelector("main");
   if (old) lastScroll = old.scrollTop;
   const key = viewKey();
-  app.innerHTML = `<aside class="side">${side()}</aside><main>${({ collection: viewCollection, playlists: viewPlaylists, upload: viewUpload, cloud: viewCloud, phone: viewPhone })[S.screen]()}</main>${modal()}`;
+  app.innerHTML = `<aside class="side">${side()}</aside><main>${({ collection: viewCollection, playlists: viewPlaylists, upload: viewUpload, cloud: viewCloud, phone: viewPhone, plugins: viewPlugins })[S.screen]()}</main>${modal()}`;
   app.querySelectorAll("[data-indet]").forEach((el) => { el.indeterminate = true; });
   const main = document.querySelector("main");
   main.scrollTop = key === lastView ? lastScroll : 0;
@@ -1162,6 +1628,21 @@ app.addEventListener("click", async (e) => {
     S.screen = go.dataset.go; S.open = null; S.menu = -1; render();
     if ((S.screen === "collection" || S.screen === "playlists") && !S.coll && S.cstep !== "building" && (S.src.musicFolder || S.src.clouds)) buildCollection();
     if (S.screen === "cloud" || S.screen === "upload") loadUsage();
+    if (S.screen === "plugins") { S.pgMsg = ""; S.pgErr = ""; if (go.dataset.go === "plugins") S.pgHelp = false; loadPlugins().then(render); }
+    return;
+  }
+  const link = e.target.closest("a[data-url]");
+  if (link) { e.preventDefault(); BrowserOpenURL(link.dataset.url); return; }
+  const pgon = e.target.closest("[data-pgon]"), pgrm = e.target.closest("[data-pgrm]"), plrun = e.target.closest("[data-plrun]");
+  if (pgon) { await SetPluginOn(pgon.dataset.pgon, !pgOn(pgon.dataset.pgon)); await loadPlugins(); render(); return; }
+  if (plrun) { e.preventDefault(); startPlugin(plrun.dataset.plrun); return; }
+  if (pgrm) {
+    const p = S.pg.plugins.find((x) => x.id === pgrm.dataset.pgrm);
+    S.modal = { kind: "confirm", title: esc(T.pgRmTitle(p.name)), note: p.linked ? T.pgUnlinkNote : T.pgRmNote, ok: T.pgRemove, then: async () => {
+      try { await RemovePlugin(p.id); S.pgErr = ""; } catch (err) { S.pgErr = String(err); }
+      await loadPlugins();
+    } };
+    render();
     return;
   }
   if (flt) { S.filter = flt.dataset.filter; render(); return; }
@@ -1267,6 +1748,62 @@ app.addEventListener("click", async (e) => {
     case "build": buildCollection(); break;
     case "addPl": S.screen = "playlists"; S.csub = "add"; S.cerror = ""; render(); break;
     case "spotify": S.csub = "spotify"; S.cerror = ""; render(); break;
+    case "pgHelp": S.pgHelp = !S.pgHelp; render(); break;
+    case "pgFolder": try { await OpenPluginsFolder(); } catch (err) { S.pgErr = String(err); render(); } break;
+    case "pgChoose": { const path = await ChoosePluginPackage(); if (path) openPackage(path); break; }
+    case "pgReload": S.pgMsg = ""; S.pgErr = ""; await loadPlugins(); render(); break;
+    case "pgInstall": {
+      const m = S.modal;
+      try {
+        await InstallPlugin(m.path);
+        S.modal = null; S.pgMsg = T.pgOk(m.info.name); S.pgErr = "";
+        await loadPlugins();
+      } catch (err) { m.error = String(err); }
+      render();
+      break;
+    }
+    case "plChoose": { const path = await ChoosePluginFile(S.fi.plugin.id); if (path) { S.fi.req = { kind: "file", path }; fiPreview(); } break; }
+    case "plGo": {
+      const k = act.dataset.k;
+      if (k === "gen") S.fi.req = {};
+      else if (k === "text") { if (!S.fiText.trim()) break; S.fi.req = { kind: "text", text: S.fiText }; }
+      else { S.fi.url = ($("plurl") || {}).value || ""; if (!S.fi.url.trim()) break; S.fi.req = { kind: "url", url: S.fi.url.trim() }; }
+      fiPreview();
+      break;
+    }
+    case "plStop": StopPlugin(); break;
+    case "fileImp": S.screen = "playlists"; S.csub = "file"; S.pl = -1; S.fi = { req: {}, view: null, busy: false, error: "", name: "", done: null }; render(); break;
+    case "fiChoose": { const path = await ChooseImportFile(); if (path) { S.fi.req = { path }; fiPreview(); } break; }
+    case "fiPaste": if (S.fiText.trim()) { S.fi.req = { text: S.fiText, name: ru ? "Мой список" : "My list" }; fiPreview(); } break;
+    case "fiOrder": S.fi.req.titleFirst = act.dataset.tf === "1"; fiPreview(); break;
+    case "fiAdd": {
+      const f = S.fi;
+      f.busy = true; f.error = ""; render();
+      try {
+        const d = await AddImport(f.view.playlists.length === 1 ? f.name.trim() : "");
+        S.coll = normColl(d.coll);
+        f.done = { added: d.added || [], same: d.same || [] };
+        if (S.fiText && f.req.text) S.fiText = "";
+      } catch (err) { f.error = importErr(err); }
+      f.busy = false;
+      render();
+      break;
+    }
+    case "chkGo": S.screen = "playlists"; S.csub = "check"; S.pl = -1; S.chk = null; S.chkNo = false; S.chkQ = ""; S.chkDone = 0; render(); break;
+    case "chkTrack": { const u = S.coll.unsure.find((x) => x.trackId === act.dataset.id); S.screen = "playlists"; S.csub = "check"; S.pl = -1; S.chk = u && u.song; S.chkNo = false; S.chkQ = ""; S.chkDone = 0; render(); break; }
+    case "chkYes": { const u = unsureNow(); if (u) answer([choiceOf(u, u.fileKey)]); break; }
+    case "chkNo": S.chkNo = true; render(); setTimeout(() => $("chkq") && $("chkq").focus(), 0); break;
+    case "chkCancel": S.chkNo = false; S.chkQ = ""; render(); break;
+    case "chkNoFile": { const u = unsureNow(); if (u) answer([choiceOf(u, "")]); break; }
+    case "chkTake": { const u = unsureNow(), t = S.coll.tracks.find((x) => x.id === act.dataset.id); if (u && t) answer([choiceOf(u, fileKeyOf(t))]); break; }
+    case "chkBulk": {
+      const u = unsureNow(), t = S.coll.tracks.find((x) => x.id === u.trackId);
+      const same = S.coll.unsure.filter((x) => { const y = S.coll.tracks.find((z) => z.id === x.trackId); return y && y.album === t.album && (y.albumArtist || y.artist) === (t.albumArtist || t.artist); });
+      answer(same.map((x) => choiceOf(x, x.fileKey)));
+      break;
+    }
+    case "chkSkip": { const l = S.coll.unsure, i = l.findIndex((x) => x.song === S.chk); S.chk = l[(Math.max(0, i) + 1) % l.length].song; S.chkNo = false; S.chkQ = ""; render(); break; }
+    case "chkUndo": e.preventDefault(); try { S.coll = normColl(await Undecide(act.dataset.song)); S.chkDone = Math.max(0, S.chkDone - 1); } catch (err) { say(esc(String(err))); } render(); break;
     case "back": goBack(); break;
     case "mClose": if (act.classList.contains("modal") && e.target !== act) break; S.modal = null; render(); break;
     case "plShown": case "plPicked": {
@@ -1282,12 +1819,12 @@ app.addEventListener("click", async (e) => {
     }
     case "fromColl": S.screen = "collection"; S.csub = ""; say(T.fromCollMsg); render(); break;
     case "mOpen": openPlaylist(S.menu); break;
-    case "mExport": {
+    case "mExport": case "mExportCsv": {
       const p = S.coll.playlists[S.menu];
       S.menu = -1;
       render();
       try {
-        const x = await ExportM3U8(p.id);
+        const x = await (act.dataset.act === "mExportCsv" ? ExportCSV : ExportM3U8)(p.id);
         if (x.path) say(esc(T.exported(x.path, x.found, x.total)));
       } catch (err) {
         say(esc(String(err)));
@@ -1413,10 +1950,18 @@ app.addEventListener("click", async (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && (S.modal || !(e.target instanceof HTMLInputElement && e.target.value))) goBack();
+  if (e.key === "Escape" && (S.modal || !(e.target instanceof HTMLInputElement && e.target.value))) { goBack(); return; }
+  // Uncertain matches: Y / N / → (and the same keys on a Russian layout).
+  if (S.screen !== "playlists" || S.csub !== "check" || S.modal || e.target instanceof HTMLInputElement || e.ctrlKey || e.altKey || e.metaKey) return;
+  const act = { y: "chkYes", "н": "chkYes", n: "chkNo", "т": "chkNo", ArrowRight: "chkSkip" }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  const b = act && document.querySelector(`[data-act="${act}"]`);
+  if (b) { e.preventDefault(); b.click(); }
 });
 
 app.addEventListener("change", async (e) => {
+  const col = e.target.dataset && e.target.dataset.ficol;
+  if (e.target.hasAttribute && e.target.hasAttribute("data-pgdev")) { await SetPluginDev(e.target.checked); await loadPlugins(); render(); return; }
+  if (col && S.fi) { S.fi.req.columns = { ...S.fi.req.columns, [col]: Number(e.target.value) }; fiPreview(); return; }
   const lim = e.target.dataset && e.target.dataset.stlimit;
   if (!lim) return;
   try { await SetLimit(lim, Math.max(0, Number(e.target.value) || 0)); await loadStorages(); loadUsage(); } catch (err) { say(esc(String(err))); render(); }
@@ -1426,9 +1971,16 @@ app.addEventListener("input", (e) => {
   if (e.target.id === "plName" && S.modal) { S.modal.value = e.target.value; return; } // survives a re-render
   if (e.target.dataset && e.target.dataset.rk) { const r = (S.rk[e.target.dataset.rk] ||= {}); r[e.target.dataset.f] = e.target.value; return; }
   if (e.target.id === "pqname") { S.pqName = e.target.value; return; }
-  if (e.target.id !== "cq" && e.target.id !== "pq") return;
+  if (e.target.id === "fitext") { S.fiText = e.target.value; return; }
+  if (e.target.id === "finame" && S.fi) {
+    S.fi.name = e.target.value;
+    const b = document.querySelector('[data-act="fiAdd"]');
+    if (b) { b.textContent = T.fiAdd(S.fi.name.trim()); b.disabled = !S.fi.name.trim(); }
+    return;
+  }
+  if (e.target.id !== "cq" && e.target.id !== "pq" && e.target.id !== "chkq") return;
   const id = e.target.id;
-  if (id === "cq") { S.q = e.target.value; S.picked.clear(); } else S.pq = e.target.value;
+  if (id === "cq") { S.q = e.target.value; S.picked.clear(); } else if (id === "chkq") S.chkQ = e.target.value; else S.pq = e.target.value;
   const pos = e.target.selectionStart;
   render();
   const el = $(id);
@@ -1476,7 +2028,18 @@ async function storagesChanged() {
 }
 
 EventsOn("drop", ({ path, dir }) => {
+  if (!dir && /\.melobox-plugin$/i.test(path)) { openPackage(path); return; }
+  if (S.screen === "plugins") {
+    if (dir) LinkPluginFolder(path).then(async () => { S.pgMsg = T.pgLinked; S.pgErr = ""; await loadPlugins(); render(); }, (err) => { S.pgErr = String(err); render(); });
+    else { S.pgErr = T.pgNotPkg; render(); }
+    return;
+  }
+  if (S.screen === "playlists" && S.csub === "file" && S.fi.plugin) {
+    if (!dir && !S.fi.busy && !S.fi.view && S.fi.plugin.input.includes("file")) { S.fi.req = { kind: "file", path }; fiPreview(); }
+    return;
+  }
   if (S.screen === "playlists" && S.csub === "spotify") { if (!S.importing) importSpotify(path); return; }
+  if (S.screen === "playlists" && S.csub === "file") { if (!dir && !S.fi.busy) { S.fi.req = { path }; S.fi.done = null; fiPreview(); } return; }
   if (S.step === "uploading" && S.progress && (S.progress.state === "running" || S.progress.state === "paused")) return;
   if (!dir) { S.screen = "upload"; S.step = "empty"; S.scanError = T.dropFile; render(); return; }
   if (!connected()) { S.screen = "upload"; render(); return; }
@@ -1488,6 +2051,16 @@ EventsOn("progress", (p) => {
   if ((p.state === "done" || p.state === "stopped") && S.coll) { S.coll = null; ForgetCollection(); }
   renderProgress();
 });
+EventsOn("pluginlog", (l) => {
+  if (!S.pg) return;
+  S.pg.log = [...S.pg.log, l].slice(-300);
+  if (S.screen === "plugins" && S.pg.dev && !S.pgHelp && !S.modal) {
+    render();
+    const el = document.getElementById("plog");
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+});
+EventsOn("pluginprogress", (g) => { if (S.fi && S.fi.busy && S.fi.plugin) { S.fi.progress = g; render(); } });
 EventsOn("signin-url", (u) => { if (S.signin && S.signin.waiting) { S.signin.url = u; render(); } });
 EventsOn("collection", (p) => { S.cprog = p; if (S.screen === "collection" || S.screen === "playlists") render(); });
 
@@ -1505,6 +2078,8 @@ EventsOn("collection", (p) => { S.cprog = p; if (S.screen === "collection" || S.
   const p = await Progress();
   if (p && p.state) { S.progress = p; }
   if (S.step === "resume") S.screen = "upload";
+  await loadPlugins();
+  S.version = await Version();
   render();
   if (S.screen === "collection" && (S.src.musicFolder || S.src.clouds)) buildCollection();
 })();

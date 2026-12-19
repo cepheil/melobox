@@ -43,12 +43,18 @@ type App struct {
 	base    *collection.Collection // files only, as built
 	coll    *collection.Collection // base + playlists: what the window shows
 	pls     []playlists.Playlist
-	plsRead bool // pls came from collection.json: an import may replace part of them
+	choices []collection.Choice // answers about songs the matching wasn't sure of
+	plsRead bool                // pls came from collection.json: an import may replace part of them
+	pending       *playlists.Parsed // the last import preview: what AddImport adds
+	pendingSource string            // its playlists' source: "m3u", "csv", "text", "plugin:<id>"
+
+	plog    []PluginLog        // the plugins' log (developer mode shows it)
+	pcancel context.CancelFunc // a plugin run in progress
 
 	ycode    *yadisk.Code // Yandex sign-in in progress
 	ycancel  context.CancelFunc
-	gcancel  context.CancelFunc       // Google or Microsoft sign-in in progress
-	phoneYd  map[string]yadisk.Token  // read-only Yandex tokens for the phone's QR, by storage
+	gcancel  context.CancelFunc      // Google or Microsoft sign-in in progress
+	phoneYd  map[string]yadisk.Token // read-only Yandex tokens for the phone's QR, by storage
 	building bool
 }
 
@@ -422,9 +428,9 @@ func (a *App) BuildCollection() (collection.Collection, error) {
 	if err != nil {
 		return collection.Collection{}, err
 	}
-	pls := a.loadPlaylists()
+	doc := a.loadPlaylists()
 	a.mu.Lock()
-	a.base, a.pls, a.plsRead = &coll, pls, true
+	a.base, a.pls, a.choices, a.plsRead = &coll, doc.Playlists, doc.Choices, true
 	a.mu.Unlock()
 	return a.applyPlaylists(), nil
 }
@@ -529,12 +535,12 @@ func localPlaylists() string {
 
 // loadPlaylists reads collection.json from the main storage (another computer may have changed
 // it), or the copy on this computer when no storage is connected or it has none yet.
-func (a *App) loadPlaylists() []playlists.Playlist {
+func (a *App) loadPlaylists() playlists.Doc {
 	if c, _, err := a.mainClient(); err == nil {
 		b, err := c.Get(a.ctx, playlists.CloudKey, 64<<20)
 		if err == nil {
-			if pls, err := playlists.Parse(b); err == nil {
-				return pls
+			if d, err := playlists.ParseDoc(b); err == nil {
+				return d
 			}
 		} else if !s3.IsNotFound(err) {
 			return playlists.LoadLocal(localPlaylists()) // offline: what this computer saw last
@@ -549,9 +555,9 @@ func (a *App) readPlaylists() {
 	done := a.plsRead
 	a.mu.Unlock()
 	if !done {
-		pls := a.loadPlaylists()
+		doc := a.loadPlaylists()
 		a.mu.Lock()
-		a.pls, a.plsRead = pls, true
+		a.pls, a.choices, a.plsRead = doc.Playlists, doc.Choices, true
 		a.mu.Unlock()
 	}
 }
@@ -559,14 +565,14 @@ func (a *App) readPlaylists() {
 // applyPlaylists puts the playlists on top of the built files and saves collection.json.
 func (a *App) applyPlaylists() collection.Collection {
 	a.mu.Lock()
-	base, pls := a.base, a.pls
+	base, pls, choices := a.base, a.pls, a.choices
 	a.mu.Unlock()
 	var coll collection.Collection
 	if base != nil {
 		coll = *base
 		coll.Tracks = append([]collection.Track(nil), base.Tracks...)
 	}
-	f := playlists.Apply(&coll, pls, time.Now())
+	f := playlists.Apply(&coll, pls, choices, time.Now())
 	coll.SaveError = a.savePlaylists(f)
 	a.mu.Lock()
 	if base != nil {
@@ -579,7 +585,7 @@ func (a *App) applyPlaylists() collection.Collection {
 // savePlaylists keeps collection.json on this computer and in the main storage (only when
 // something but the time changed). Returns the cloud error for the window, "" when saved.
 func (a *App) savePlaylists(f playlists.File) string {
-	if len(f.Playlists) == 0 && len(playlists.LoadLocal(localPlaylists())) == 0 {
+	if len(f.Playlists) == 0 && len(f.Choices) == 0 && len(playlists.LoadLocal(localPlaylists()).Playlists) == 0 {
 		return "" // nothing was ever added: no file anywhere
 	}
 	_ = playlists.SaveLocal(localPlaylists(), f)
@@ -678,7 +684,12 @@ type Exported struct {
 }
 
 // ExportM3U8 saves a playlist as an .m3u8 file for players on this computer ("" path: cancelled).
-func (a *App) ExportM3U8(id string) (Exported, error) {
+func (a *App) ExportM3U8(id string) (Exported, error) { return a.export(id, "m3u8") }
+
+// ExportCSV saves a playlist as a table (spreadsheets, other services; Melobox reads it back).
+func (a *App) ExportCSV(id string) (Exported, error) { return a.export(id, "csv") }
+
+func (a *App) export(id, format string) (Exported, error) {
 	a.mu.Lock()
 	coll := a.coll
 	a.mu.Unlock()
@@ -698,22 +709,30 @@ func (a *App) ExportM3U8(id string) (Exported, error) {
 			name = "Liked Songs"
 		}
 		path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-			DefaultFilename:  safeName(name) + ".m3u8",
+			DefaultFilename:  safeName(name) + "." + format,
 			DefaultDirectory: settings.LoadPrefs().MusicFolder,
-			Filters:          []runtime.FileFilter{{DisplayName: "M3U8", Pattern: "*.m3u8"}},
+			Filters:          []runtime.FileFilter{{DisplayName: strings.ToUpper(format), Pattern: "*." + format}},
 		})
 		if err != nil || path == "" {
 			return Exported{}, err
 		}
-		if !strings.EqualFold(filepath.Ext(path), ".m3u8") {
-			path += ".m3u8"
+		if !strings.EqualFold(filepath.Ext(path), "."+format) {
+			path += "." + format
 		}
 		tracks := make([]collection.Track, 0, len(p.Tracks))
 		for _, tid := range p.Tracks {
 			tracks = append(tracks, byID[tid])
 		}
-		text, found := playlists.M3U8(name, tracks)
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		var data []byte
+		found := len(tracks)
+		if format == "csv" {
+			data = playlists.CSV(tracks)
+		} else {
+			var text string
+			text, found = playlists.M3U8(name, tracks)
+			data = []byte(text)
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return Exported{}, err
 		}
 		return Exported{Path: path, Found: found, Total: len(tracks)}, nil
@@ -734,6 +753,29 @@ func safeName(s string) string {
 		return "playlist"
 	}
 	return s
+}
+
+// Decide stores the user's answers about unsure songs (file "": "I don't have it") and applies
+// them: the songs stop being unsure, and the answers travel with collection.json.
+func (a *App) Decide(answers []collection.Choice) collection.Collection {
+	a.readPlaylists()
+	a.mu.Lock()
+	for _, c := range answers {
+		if c.Song != "" {
+			a.choices = playlists.Choose(a.choices, c)
+		}
+	}
+	a.mu.Unlock()
+	return a.applyPlaylists()
+}
+
+// Undecide forgets an answer: the song is matched (and maybe asked about) again.
+func (a *App) Undecide(song string) collection.Collection {
+	a.readPlaylists()
+	a.mu.Lock()
+	a.choices = playlists.Unchoose(a.choices, song)
+	a.mu.Unlock()
+	return a.applyPlaylists()
 }
 
 // RemovePlaylist takes one playlist off the collection (and out of the cloud file).

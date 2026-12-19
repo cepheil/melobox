@@ -1,0 +1,13 @@
+{
+  "id": "text-list",
+  "api": 1,
+  "kind": "importer",
+  "version": "1.0.0",
+  "name": { "en": "Song list", "ru": "Список песен" },
+  "description": { "en": "A text file or pasted text with “Artist — Title” lines.", "ru": "Текстовый файл или вставленный текст со строками «Исполнитель — Название»." },
+  "icon": "📄",
+  "author": "Melobox",
+  "input": ["file", "text"],
+  "files": ["txt", "lst"],
+  "permissions": {}
+}

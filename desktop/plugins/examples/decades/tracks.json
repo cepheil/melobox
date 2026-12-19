@@ -1,0 +1,7 @@
+[
+  { "id": "c:1", "artist": "Radiohead", "title": "Paranoid Android", "album": "OK Computer", "year": 1997, "track": 2, "durationMs": 383000, "where": "both", "file": "Music/Radiohead/OK Computer/02 Paranoid Android.flac" },
+  { "id": "c:2", "artist": "Кино", "title": "Кукушка", "album": "Чёрный альбом", "year": 1990, "track": 3, "durationMs": 398000, "where": "cloud", "file": "Music/Кино/Чёрный альбом/03 Кукушка.flac" },
+  { "id": "c:4", "artist": "Земфира", "title": "Хочешь?", "album": "Прости меня моя любовь", "year": 2000, "track": 5, "durationMs": 211000, "where": "both", "file": "Music/Земфира/ПММЛ/05 Хочешь.flac" },
+  { "id": "c:5", "artist": "Portishead", "title": "Glory Box", "album": "Dummy", "year": 1994, "track": 11, "durationMs": 306000, "where": "both", "file": "Music/Portishead/Dummy/11 Glory Box.flac" },
+  { "id": "p:3", "artist": "Daft Punk", "title": "Get Lucky", "album": "Random Access Memories", "year": 2013, "track": 8, "durationMs": 369000, "where": "pc", "file": "Music/Daft Punk/RAM/08 Get Lucky.flac" }
+]
